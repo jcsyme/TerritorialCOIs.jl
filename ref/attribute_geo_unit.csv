@@ -1,0 +1,7 @@
+﻿geo_unit,id_component,id_part,pl94_header_position_min,pl94_header_position_max
+state,GEOID10,1,28,29
+county,GEOID10,2,30,32
+tract,GEOID10,3,55,60
+block_group,GEOID10,4,61,61
+block,GEOID10,5,62,65
+logrecno,LOGRECNO,1,19,25
