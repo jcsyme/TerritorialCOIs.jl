@@ -1,0 +1,393 @@
+x_id,race,ethnicity,sex,age_group,vote_age_only,est_comp-acs
+1,american indian and alaska native alone,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+2,american indian and alaska native alone,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+3,american indian and alaska native alone,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+4,american indian and alaska native alone,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+5,american indian and alaska native alone,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+6,american indian and alaska native alone,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+7,american indian and alaska native alone,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+8,american indian and alaska native alone,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+9,american indian and alaska native alone,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+10,american indian and alaska native alone,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+11,american indian and alaska native alone,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+12,american indian and alaska native alone,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+13,american indian and alaska native alone,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+14,american indian and alaska native alone,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+15,american indian and alaska native alone,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+16,american indian and alaska native alone,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+17,american indian and alaska native alone,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+18,american indian and alaska native alone,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+19,american indian and alaska native alone,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+20,american indian and alaska native alone,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+21,american indian and alaska native alone,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+22,american indian and alaska native alone,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+23,american indian and alaska native alone,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+24,american indian and alaska native alone,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+25,american indian and alaska native alone,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+26,american indian and alaska native alone,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+27,american indian and alaska native alone,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+28,american indian and alaska native alone,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+29,american indian and alaska native alone,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+30,american indian and alaska native alone,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+31,american indian and alaska native alone,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+32,american indian and alaska native alone,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+33,american indian and alaska native alone,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+34,american indian and alaska native alone,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+35,american indian and alaska native alone,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+36,american indian and alaska native alone,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+37,american indian and alaska native alone,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+38,american indian and alaska native alone,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+39,american indian and alaska native alone,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+40,american indian and alaska native alone,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+41,american indian and alaska native alone,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+42,american indian and alaska native alone,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+43,american indian and alaska native alone,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+44,american indian and alaska native alone,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+45,american indian and alaska native alone,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+46,american indian and alaska native alone,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+47,american indian and alaska native alone,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+48,american indian and alaska native alone,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+49,american indian and alaska native alone,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+50,american indian and alaska native alone,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+51,american indian and alaska native alone,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+52,american indian and alaska native alone,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+53,american indian and alaska native alone,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+54,american indian and alaska native alone,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+55,american indian and alaska native alone,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+56,american indian and alaska native alone,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+57,asian alone,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+58,asian alone,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+59,asian alone,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+60,asian alone,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+61,asian alone,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+62,asian alone,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+63,asian alone,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+64,asian alone,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+65,asian alone,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+66,asian alone,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+67,asian alone,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+68,asian alone,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+69,asian alone,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+70,asian alone,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+71,asian alone,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+72,asian alone,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+73,asian alone,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+74,asian alone,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+75,asian alone,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+76,asian alone,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+77,asian alone,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+78,asian alone,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+79,asian alone,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+80,asian alone,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+81,asian alone,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+82,asian alone,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+83,asian alone,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+84,asian alone,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+85,asian alone,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+86,asian alone,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+87,asian alone,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+88,asian alone,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+89,asian alone,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+90,asian alone,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+91,asian alone,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+92,asian alone,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+93,asian alone,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+94,asian alone,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+95,asian alone,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+96,asian alone,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+97,asian alone,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+98,asian alone,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+99,asian alone,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+100,asian alone,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+101,asian alone,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+102,asian alone,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+103,asian alone,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+104,asian alone,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+105,asian alone,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+106,asian alone,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+107,asian alone,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+108,asian alone,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+109,asian alone,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+110,asian alone,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+111,asian alone,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+112,asian alone,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+113,black or african american alone,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+114,black or african american alone,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+115,black or african american alone,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+116,black or african american alone,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+117,black or african american alone,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+118,black or african american alone,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+119,black or african american alone,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+120,black or african american alone,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+121,black or african american alone,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+122,black or african american alone,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+123,black or african american alone,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+124,black or african american alone,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+125,black or african american alone,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+126,black or african american alone,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+127,black or african american alone,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+128,black or african american alone,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+129,black or african american alone,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+130,black or african american alone,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+131,black or african american alone,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+132,black or african american alone,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+133,black or african american alone,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+134,black or african american alone,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+135,black or african american alone,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+136,black or african american alone,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+137,black or african american alone,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+138,black or african american alone,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+139,black or african american alone,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+140,black or african american alone,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+141,black or african american alone,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+142,black or african american alone,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+143,black or african american alone,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+144,black or african american alone,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+145,black or african american alone,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+146,black or african american alone,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+147,black or african american alone,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+148,black or african american alone,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+149,black or african american alone,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+150,black or african american alone,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+151,black or african american alone,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+152,black or african american alone,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+153,black or african american alone,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+154,black or african american alone,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+155,black or african american alone,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+156,black or african american alone,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+157,black or african american alone,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+158,black or african american alone,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+159,black or african american alone,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+160,black or african american alone,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+161,black or african american alone,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+162,black or african american alone,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+163,black or african american alone,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+164,black or african american alone,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+165,black or african american alone,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+166,black or african american alone,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+167,black or african american alone,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+168,black or african american alone,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+169,native hawaiian and other pacific islander alone,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+170,native hawaiian and other pacific islander alone,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+171,native hawaiian and other pacific islander alone,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+172,native hawaiian and other pacific islander alone,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+173,native hawaiian and other pacific islander alone,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+174,native hawaiian and other pacific islander alone,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+175,native hawaiian and other pacific islander alone,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+176,native hawaiian and other pacific islander alone,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+177,native hawaiian and other pacific islander alone,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+178,native hawaiian and other pacific islander alone,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+179,native hawaiian and other pacific islander alone,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+180,native hawaiian and other pacific islander alone,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+181,native hawaiian and other pacific islander alone,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+182,native hawaiian and other pacific islander alone,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+183,native hawaiian and other pacific islander alone,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+184,native hawaiian and other pacific islander alone,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+185,native hawaiian and other pacific islander alone,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+186,native hawaiian and other pacific islander alone,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+187,native hawaiian and other pacific islander alone,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+188,native hawaiian and other pacific islander alone,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+189,native hawaiian and other pacific islander alone,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+190,native hawaiian and other pacific islander alone,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+191,native hawaiian and other pacific islander alone,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+192,native hawaiian and other pacific islander alone,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+193,native hawaiian and other pacific islander alone,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+194,native hawaiian and other pacific islander alone,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+195,native hawaiian and other pacific islander alone,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+196,native hawaiian and other pacific islander alone,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+197,native hawaiian and other pacific islander alone,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+198,native hawaiian and other pacific islander alone,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+199,native hawaiian and other pacific islander alone,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+200,native hawaiian and other pacific islander alone,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+201,native hawaiian and other pacific islander alone,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+202,native hawaiian and other pacific islander alone,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+203,native hawaiian and other pacific islander alone,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+204,native hawaiian and other pacific islander alone,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+205,native hawaiian and other pacific islander alone,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+206,native hawaiian and other pacific islander alone,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+207,native hawaiian and other pacific islander alone,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+208,native hawaiian and other pacific islander alone,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+209,native hawaiian and other pacific islander alone,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+210,native hawaiian and other pacific islander alone,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+211,native hawaiian and other pacific islander alone,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+212,native hawaiian and other pacific islander alone,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+213,native hawaiian and other pacific islander alone,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+214,native hawaiian and other pacific islander alone,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+215,native hawaiian and other pacific islander alone,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+216,native hawaiian and other pacific islander alone,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+217,native hawaiian and other pacific islander alone,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+218,native hawaiian and other pacific islander alone,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+219,native hawaiian and other pacific islander alone,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+220,native hawaiian and other pacific islander alone,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+221,native hawaiian and other pacific islander alone,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+222,native hawaiian and other pacific islander alone,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+223,native hawaiian and other pacific islander alone,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+224,native hawaiian and other pacific islander alone,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+225,some other race alone,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+226,some other race alone,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+227,some other race alone,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+228,some other race alone,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+229,some other race alone,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+230,some other race alone,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+231,some other race alone,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+232,some other race alone,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+233,some other race alone,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+234,some other race alone,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+235,some other race alone,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+236,some other race alone,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+237,some other race alone,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+238,some other race alone,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+239,some other race alone,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+240,some other race alone,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+241,some other race alone,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+242,some other race alone,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+243,some other race alone,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+244,some other race alone,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+245,some other race alone,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+246,some other race alone,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+247,some other race alone,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+248,some other race alone,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+249,some other race alone,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+250,some other race alone,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+251,some other race alone,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+252,some other race alone,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+253,some other race alone,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+254,some other race alone,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+255,some other race alone,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+256,some other race alone,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+257,some other race alone,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+258,some other race alone,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+259,some other race alone,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+260,some other race alone,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+261,some other race alone,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+262,some other race alone,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+263,some other race alone,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+264,some other race alone,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+265,some other race alone,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+266,some other race alone,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+267,some other race alone,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+268,some other race alone,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+269,some other race alone,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+270,some other race alone,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+271,some other race alone,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+272,some other race alone,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+273,some other race alone,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+274,some other race alone,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+275,some other race alone,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+276,some other race alone,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+277,some other race alone,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+278,some other race alone,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+279,some other race alone,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+280,some other race alone,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+281,two or more races,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+282,two or more races,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+283,two or more races,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+284,two or more races,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+285,two or more races,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+286,two or more races,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+287,two or more races,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+288,two or more races,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+289,two or more races,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+290,two or more races,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+291,two or more races,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+292,two or more races,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+293,two or more races,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+294,two or more races,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+295,two or more races,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+296,two or more races,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+297,two or more races,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+298,two or more races,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+299,two or more races,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+300,two or more races,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+301,two or more races,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+302,two or more races,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+303,two or more races,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+304,two or more races,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+305,two or more races,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+306,two or more races,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+307,two or more races,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+308,two or more races,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+309,two or more races,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+310,two or more races,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+311,two or more races,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+312,two or more races,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+313,two or more races,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+314,two or more races,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+315,two or more races,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+316,two or more races,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+317,two or more races,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+318,two or more races,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+319,two or more races,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+320,two or more races,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+321,two or more races,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+322,two or more races,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+323,two or more races,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+324,two or more races,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+325,two or more races,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+326,two or more races,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+327,two or more races,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+328,two or more races,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+329,two or more races,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+330,two or more races,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+331,two or more races,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+332,two or more races,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+333,two or more races,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+334,two or more races,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+335,two or more races,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+336,two or more races,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+337,white alone,hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+338,white alone,hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+339,white alone,hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+340,white alone,hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+341,white alone,hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+342,white alone,hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+343,white alone,hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+344,white alone,hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+345,white alone,hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+346,white alone,hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+347,white alone,hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+348,white alone,hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+349,white alone,hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+350,white alone,hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+351,white alone,hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+352,white alone,hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+353,white alone,hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+354,white alone,hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+355,white alone,hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+356,white alone,hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+357,white alone,hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+358,white alone,hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+359,white alone,hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+360,white alone,hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+361,white alone,hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+362,white alone,hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+363,white alone,hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+364,white alone,hispanic or latino,Female,85 years and over,1,B01001LETTER_031
+365,white alone,not hispanic or latino,Male,Under 5 years,0,B01001LETTER_003
+366,white alone,not hispanic or latino,Male,5 to 9 years,0,B01001LETTER_004
+367,white alone,not hispanic or latino,Male,10 to 14 years,0,B01001LETTER_005
+368,white alone,not hispanic or latino,Male,15 to 17 years,0,B01001LETTER_006
+369,white alone,not hispanic or latino,Male,18 and 19 years,1,B01001LETTER_007
+370,white alone,not hispanic or latino,Male,20 to 24 years,1,B01001LETTER_008
+371,white alone,not hispanic or latino,Male,25 to 29 years,1,B01001LETTER_009
+372,white alone,not hispanic or latino,Male,30 to 34 years,1,B01001LETTER_010
+373,white alone,not hispanic or latino,Male,35 to 44 years,1,B01001LETTER_011
+374,white alone,not hispanic or latino,Male,45 to 54 years,1,B01001LETTER_012
+375,white alone,not hispanic or latino,Male,55 to 64 years,1,B01001LETTER_013
+376,white alone,not hispanic or latino,Male,65 to 74 years,1,B01001LETTER_014
+377,white alone,not hispanic or latino,Male,75 to 84 years,1,B01001LETTER_015
+378,white alone,not hispanic or latino,Male,85 years and over,1,B01001LETTER_016
+379,white alone,not hispanic or latino,Female,Under 5 years,0,B01001LETTER_018
+380,white alone,not hispanic or latino,Female,5 to 9 years,0,B01001LETTER_019
+381,white alone,not hispanic or latino,Female,10 to 14 years,0,B01001LETTER_020
+382,white alone,not hispanic or latino,Female,15 to 17 years,0,B01001LETTER_021
+383,white alone,not hispanic or latino,Female,18 and 19 years,1,B01001LETTER_022
+384,white alone,not hispanic or latino,Female,20 to 24 years,1,B01001LETTER_023
+385,white alone,not hispanic or latino,Female,25 to 29 years,1,B01001LETTER_024
+386,white alone,not hispanic or latino,Female,30 to 34 years,1,B01001LETTER_025
+387,white alone,not hispanic or latino,Female,35 to 44 years,1,B01001LETTER_026
+388,white alone,not hispanic or latino,Female,45 to 54 years,1,B01001LETTER_027
+389,white alone,not hispanic or latino,Female,55 to 64 years,1,B01001LETTER_028
+390,white alone,not hispanic or latino,Female,65 to 74 years,1,B01001LETTER_029
+391,white alone,not hispanic or latino,Female,75 to 84 years,1,B01001LETTER_030
+392,white alone,not hispanic or latino,Female,85 years and over,1,B01001LETTER_031
