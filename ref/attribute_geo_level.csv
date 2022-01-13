@@ -1,0 +1,6 @@
+geo_level,fips_code_length
+block,15
+block_group,12
+tract,11
+county,5
+state,2
