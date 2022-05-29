@@ -1,6 +1,8 @@
 using DataFrames
 using CSV
 using Random
+using ExcelFiles
+using ExcelReaders
 
 ##  FUNCTION build_dict IS USED TO QUICKLY BUILD DICTIONARIES FROM DATAFRAMES
 function build_dict(df_in::DataFrame)
@@ -22,6 +24,23 @@ function build_dict(df_in::DataFrame)
 end
 
 
+##  check that an excel file is valid
+function check_excel_file(fp::String; throw_error::Bool = false)
+    check_val = true
+    if !ispath(fp)
+        check_val = false
+    elseif !(get_file_extension(fp) in [".xlsx", ".xls"])
+        check_val = false
+    end
+
+    if throw_error & !check_val
+        @error ("Error: no valid excel file found at '$(fp)'")
+    end
+
+    return check_val
+end
+
+
 ##  functions for checking fields/keys
 function check_fields!(data_frame::DataFrame, fields_check::Array{Symbol, 1})
     # verify fields
@@ -34,29 +53,83 @@ function check_fields!(data_frame::DataFrame, fields_check::Array{Symbol, 1})
     end
 end
 
+
+##  check for the presence of a file extension
+function check_file_extension(fn::String, extension::String)
+    n = length(extension)
+    return (length(fn) >= n) ? (SubString(fn, length(fn) - n + 1, length(fn)) == extension) : false
+end
+
+
 ##  check to ensure keys are present in the dictionary
-function check_keys!(dict::Dict, keys_check::Array{String, 1})
+function check_keys!(
+    dict::Dict,
+    keys_check::Array{String, 1},
+    string_notify::String = "Keys ##MISSINGHERE## not found. Check the dictionary.";
+    throw_error_q::Bool = true
+)
     # verify fields
     keys_req = Set(String.(keys_check))
     keys_avail = Set(String.(collect(keys(dict))))
 
     if !issubset(keys_req, keys_avail)
-        str_missing_keys = setdiff(keys_avail, keys_req)
+        str_missing_keys = setdiff(keys_req, keys_avail)
         str_missing_keys = join("'".*str_missing_keys.*"'", ", ")
-        error("Keys $(str_missing_keys) not found. Check the dictionary.")
+        str_info = (replace(string_notify, "##MISSINGHERE##" => str_missing_keys))
+
+        if !throw_error_q
+            @info str_info
+            return false
+        else
+            error(str_info)
+        end
+    else
+        return true
     end
 end
-function check_keys!(dict::Dict, keys_check::Array{Symbol, 1})
+
+function check_keys!(
+    dict::Dict,
+    keys_check::Array{Symbol, 1},
+    string_notify::String = "Keys ##MISSINGHERE## not found. Check the dictionary.";
+    throw_error_q::Bool = true
+)
     # verify fields
     keys_req = Set(String.(keys_check))
     keys_avail = Set(String.(collect(keys(dict))))
 
     if !issubset(keys_req, keys_avail)
-        str_missing_keys = setdiff(keys_avail, keys_req)
+        str_missing_keys = setdiff(keys_req, keys_avail)
         str_missing_keys = join("'".*str_missing_keys.*"'", ", ")
-        error("Keys $(str_missing_keys) not found. Check the dictionary.")
+        str_info = (replace(string_notify, "##MISSINGHERE##" => str_missing_keys))
+
+        if !throw_error_q
+            @info str_info
+            return false
+        else
+            error(str_info)
+        end
+    else
+        return true
     end
 end
+
+
+##  check whether or not the keyword arguments are properly specified
+function check_kwargs(func::Function; kwargs...)
+
+    all_kwargs = Symbol.(vcat(Base.kwarg_decl.(methods(func))...))
+    dict_kwargs_out = Dict()
+
+    for kwarg in keys(kwargs)
+        if kwarg in all_kwargs
+            dict_kwargs_out[kwarg] = kwargs[kwarg]
+        end
+    end
+
+    dict_kwargs_out
+end
+
 
 ##  use check_path to return a path if it exists and throw an error otherwise; optional 'create_directory_q' can be used to create a directory
 function check_path(path::String, create_directory_q::Bool)
@@ -68,7 +141,8 @@ function check_path(path::String, create_directory_q::Bool)
             print("Created directory '$(path)'\n")
             return path
         else
-            error("Path '$(path)' not found.")
+            @error ("Path '$(path)' not found.")
+            return ""
         end
     end
 end
@@ -93,6 +167,102 @@ function check_trailing_num_field(field::String, return_val::String = "query", f
     end
 end
 
+
+##  check whether or not a value or set of values are valid
+function check_valid_values!(
+    values::Array{String, 1},
+    valid_values::Array{String, 1};
+    func_str::String = "",
+    throw_error_q = true
+)
+    if !issubset(values, valid_values)
+        vals_invalid = print_valid_values(setdiff(values, valid_values))
+        vals_valid = print_valid_values(valid_values)
+        if length(func_str) > 0
+            func_str = (func_str[1] != " ") ? " "*func_str : func_str
+        end
+
+        str_error ="Error in function$(func_str): invalid values $(vals_invalid) found. Valid values are $(vals_valid)"
+
+        if throw_error_q
+            error(str_error)
+        else
+            @error (str_error)
+            return false
+        end
+    else
+        return true
+    end
+end
+
+# some dispatches
+function check_valid_values!(values::Array{Symbol, 1}, valid_values::Array{Symbol, 1}; kwargs...)
+    return check_valid_values!(string.(values), string.(valid_values); kwargs...)
+end
+# allow a single value
+function check_valid_values!(value::String, valid_values::Array{String, 1}; kwargs...)
+    return check_valid_values!([value], valid_values; kwargs...)
+end
+function check_valid_values!(value::Symbol, valid_values::Array{Symbol, 1}; kwargs...)
+    return check_valid_values!([value], valid_values; kwargs...)
+end
+
+
+#  choose fields based on defaults and all
+function choose_extraction_fields(
+    fields_extract::Array{Symbol, 1},
+    fields_default::Array{Symbol, 1};
+    fields_all::Array{Symbol, 1} = Array{Symbol, 1}()
+)
+    if length(fields_all) > 0
+        # intersect with all
+        fields_extract = [x for x in fields_extract if x in fields_all]
+        fields_default = [x for x in fields_default if x in fields_all]
+        # check defaults
+        fields_default = (length(fields_default) == 0) ? fields_all : fields_default
+    end
+
+    fields_extract = (length(fields_extract) == 0) ? fields_default : fields_extract
+
+    return fields_extract
+end
+# multiple dispatche
+function choose_extraction_fields(
+    fields_extract::Array{String, 1},
+    fields_default::Array{String, 1};
+    fields_all::Array{String, 1} = Array{String, 1}()
+)
+    return choose_extraction_fields(Symbol.(fields_extract), Symbol.(fields_default); fields_all = Symbol.(fields_all))
+end
+
+
+# convet non-unique fields to unique by appending an integer index
+function enumerate_non_unique_fields(fields::Array{String, 1})
+    # get all headers
+    all_fields = collect(Set(fields))
+    dict_field_to_count = Dict([(y, count(x -> (x == y), fields)) for y in all_fields])
+    fields_to_rename = [x for x in keys(dict_field_to_count) if get(dict_field_to_count, x, 0) > 1]
+
+    # initialize output and loop over non-unique fields to rename
+    fields_out = fields
+    for field in fields_to_rename
+        # get index and loop to replace
+        inds = findall(x -> (x == field), fields)
+        for i in 1:length(inds)
+            fields_out[inds[i]] = "$(field)_$(i)"
+        end
+    end
+
+    return fields_out
+end
+# Symbol dispatch
+function enumerate_non_unique_fields(fields::Array{Symbol, 1})
+    return enumerate_non_unique_fields(string.(fields))
+end
+# Any dispatch
+function enumerate_non_unique_fields(fields::Array{Any, 1})
+    return enumerate_non_unique_fields(string.(fields))
+end
 
 
 ##  FUNCTION FOR EXPORTING A SUBSET OF A DATAFRAME AND CONVERTING IT TO A TAR GZ
@@ -131,6 +301,65 @@ function export_sub_file_csv(df_in::DataFrame, fields_save::Array{String, 1}, fp
 
         print("\n###    Done.\n\n")
     end
+end
+
+
+##  get an excel file as a dictionary
+function get_excel_as_dict(fp::String; throw_error::Bool = false)
+    valid_q = check_excel_file(fp; throw_error = throw_error)
+
+    if valid_q
+        sheet_names = String.(get_excel_sheet_names(fp))
+        dict_return = Dict{String, DataFrame}()
+        sheet = ""
+        for sheet in sheet_names
+            try
+                dict_return[sheet] = ExcelFiles.load(fp, sheet) |> DataFrame
+            catch
+                # read array and undergo different checks
+                sheet_array = ExcelReaders.readxlsheet(fp, sheet)
+                fields_new = string.(sheet_array[1, :])
+
+                # fix duplicate fields
+                if length(fields_new) != length(Set(fields_new))
+                    @info ("non-unique fields found in sheet $(sheet) of workbook '$(fp)'. Appending index to fields.")
+                    fields_new = enumerate_non_unique_fields(fields_new)
+                end
+
+                ## PLACEHOLDER other fixes
+
+                # return dataframe
+                dict_return[sheet] = (size(sheet_array)[1] > 1) ? DataFrame(
+                    sheet_array[2:end, :], Symbol.(fields_new)
+                    ) : DataFrame(
+                    zeros(0, length(fields_new)), fields_new
+                )
+            end
+        end
+
+        return dict_return
+    else
+        return nothing
+    end
+end
+
+
+##  get sheet names from an excel file
+function get_excel_sheet_names(fp::String)
+    if !check_excel_file(fp)
+        return nothing
+    else
+        file_xl = ExcelReaders.openxl(fp)
+        return [x.name for x in file_xl.workbook.sheets()]
+    end
+end
+
+
+##  get a file extension
+function get_file_extension(path_in::String)
+    ext = split(basename(path_in), ".")[end]
+    out = (ext == basename(path_in)) ? nothing : (".$(ext)")
+    return out
 end
 
 
@@ -248,15 +477,18 @@ end
 
 ##  print_valid_values can be used to print a list of values into a string
 function print_valid_values(array::Array{String, 1})
-    str_valid = join("'".*(string.(array)).*"'", ", ", ", and ")
+    str_final = (length(array) > 2) ? ", and " : " and "
+    str_valid = join("'".*(string.(array)).*"'", ", ", str_final)
     return str_valid
 end
 function print_valid_values(array::Array{Int64, 1})
-    str_valid = join("'".*(string.(array)).*"'", ", ", ", and ")
+    str_final = (length(array) > 2) ? ", and " : " and "
+    str_valid = join("'".*(string.(array)).*"'", ", ", str_final)
     return str_valid
 end
 function print_valid_values(array::Array{Symbol, 1})
-    str_valid = join("'".*(string.(array)).*"'", ", ", ", and ")
+    str_final = (length(array) > 2) ? ", and " : " and "
+    str_valid = join("'".*(string.(array)).*"'", ", ", str_final)
     return str_valid
 end
 
@@ -293,6 +525,325 @@ function read_csv(path_in::String, header_q::Bool, lim::Int64=-1, names_vec::Arr
 end
 
 
+##  read files/add headers, extract fields, and write to a csv if specified
+"""
+    read_file_to_df_and_write(
+        fp_read::String,
+        dict_splits::Dict{Symbol, Dict{Symbol, Any}},
+        fields_all::Array{Symbol, 1};
+        delimiter:: = "|",
+        fp_write::String = "",
+        overwrite_q::Bool = false
+    )
+
+    Read a delimited input file and extract fields that are stored separately.
+    Allows for "splits" by type (e.g., string, int, and float) that are read separately and recombined.
+    Avoids reading many columns from large datasets.
+
+    - fp_read: path of the file to read and split
+
+    - dict_splits: Dictionary of splits on the input file by type
+        Dict(
+            :df_key => Dict(
+                :column_inds => [i, j,..],
+                :fields => [:field_i, :field_j,...], ),
+                :array_type => :type_func
+        )
+
+    - fields_all: ordered array of fields in the file
+
+    - delimiter: string delimiter used in file fp_read to separate records in a row
+
+    - fp_write: default is blank. If a valid path is provided, the output table will be written to csv
+
+    - overwrite_q:: default is false. Set to true to overwrite an existing CSV if the path fp_write already exists.
+"""
+function read_file_to_df_and_write(
+    fp_read::String,
+    dict_splits::Dict{Symbol, Dict{Symbol, Any}},
+    fields_all::Array{Symbol, 1};
+    delimiter::String = "|",
+    fp_write::String = "",
+    overwrite_q::Bool = false
+)
+
+    ##  RUN CHECKS
+
+    check_path(fp_read, false)
+    # some valid types/categories
+    keys_required_by_split = [:array_type, :fields]
+    dict_valid_array_types = Dict(
+        :float => Float64,
+        :int => Int64,
+        :string => string
+    )
+    valid_splits = []
+    all_fields = []
+
+    for k in keys(dict_splits)
+        # check all keys
+        if check_keys!(dict_splits[k], keys_required_by_split; throw_error_q = false)
+            #
+            push_q = true
+
+            # check array type
+            if !(dict_splits[k][:array_type] in keys(dict_valid_array_types))
+                @error ("Error in read_file_to_df_and_write: array_type '$(dict_splits[k][:array_type])' specified for split '$(k)' not found. Setting to default of string.")
+                dict_splits[k][:array_type] = :string
+            end
+
+            # check that fields are a subset of all fields (maintain internal consistency)
+            push_q = issubset(dict_splits[k][:fields], fields_all) ? push_q : false
+            # check that fields are mutually exclusive
+            if (length(all_fields) == 0)
+                all_fields = dict_splits[k][:fields]
+            else
+                intsct = intersect(all_fields, dict_splits[k][:fields])
+                all_fields = (length(intsct) == 0) ? union(all_fields, dict_splits[k][:fields]) : nothing
+                if isa(all_fields, Nothing)
+                    mult_fields = print_valid_values(intsct)
+                    error("Error in read_file_to_df_and_write: fields $(mult_fields) are specified in multiple splits")
+                end
+            end
+
+            #update valid splits
+            push_q ? push!(valid_splits, k) : nothing
+
+        end
+    end
+    sort!(valid_splits)
+
+
+    ##  INITIALIZE VALUES
+
+    n_lines_fn = countlines(fp_read)
+    write_csv_q = ispath(fp_write)
+    fp_write = write_csv_q ? fp_write : tempname()
+    # initialize output arrays and column inds
+    dict_fields_all = Dict{Symbol, Int64}(zip(fields_all, collect(1:length(fields_all))))
+    dict_arrays = Dict{Symbol, Any}([(k, zeros(n_lines_fn, length(dict_splits[k][:fields]))) for k in valid_splits])
+    dict_column_inds = Dict{Symbol, Array{Int64, 1}}()
+    for k in valid_splits
+        dict_arrays[k] = dict_valid_array_types[dict_splits[k][:array_type]].(dict_arrays[k])
+        dict_column_inds[k] = get.((dict_fields_all, ), dict_splits[k][:fields], 0)
+    end
+
+
+    ##  LOOP OVER ROWS OF INPUT FILE
+
+    df_cur = DataFrame()
+    # prep files if writing output - use open dialog even if not writing to avoid crashing
+    open(fp_write, "w+") do file_write
+        if write_csv_q
+            if overwrite_q
+                rm(fp_write)
+                @info ("Removing '$(fp_write)'...\n")
+            end
+            # initialize file out and write header
+            fields_new_file = join(string.(fields_all), ",")
+            write(file_write, fields_new_file*"\n")
+        end
+
+        # loop over lines
+        i = 1
+        for line in eachline(fp_read)
+            line_cur = string.(split(line, delimiter))
+            for k in valid_splits
+                type_map = dict_valid_array_types[dict_splits[k][:array_type]]
+                if dict_splits[k][:array_type] in [:int, :float]
+                    # default to 0
+                    line_parsed = replace(tryparse.(type_map, line_cur[dict_column_inds[k]]), nothing => type_map(0))
+                     dict_arrays[k][i, :] = line_parsed
+                else
+                    dict_arrays[k][i, :] = type_map.(line_cur[dict_column_inds[k]])
+                end
+
+            end
+
+            if write_csv_q
+                line_out = replace(line, delimiter => ",")*"\n"
+                write(file_write, line_out)
+            end
+
+            i += 1
+        end
+
+        # build data frame
+        df_cur = hcat([DataFrame(dict_arrays[k], dict_splits[k][:fields]) for k in valid_splits]...)
+
+        @info ("\nRead/split/write of '$(basename(fp_read))' complete.")
+    end
+
+    if !write_csv_q
+        rm(fp_write)
+    end
+
+    return df_cur
+end
+
+
+##  download and unzip data
+"""
+    retrieve_remote_file!(
+        url_retrieve::String,
+        dir_out::String;
+        overwrite_q::Bool = false,
+        decompress_q::Bool = true,
+        mkpath_output_q::Bool = true
+    )
+
+    Download a remote file to a target directory and decompress if relevant
+
+    - url_retrieve: url or ftp of a file to download
+
+    - dir_out: directory to download to (or where the file is stored)
+
+    - overwrite_q: if the file or directory exists, overwrite it (re-download)
+
+    - decompress_q: *if* the file is a compressed file (zip or tar.gz), decompress it
+
+    - mkpath_output_q: bool, make dir_out if the directory does not exist
+
+"""
+function retrieve_remote_file!(
+    url_retrieve::String,
+    dir_out::String;
+    overwrite_q::Bool = false,
+    decompress_q::Bool = true,
+    mkpath_output_q::Bool = true
+)
+
+    # get file names from url
+    fn_download = basename(url_retrieve)
+    fn_download_base = replace(fn_download, get_file_extension(fn_download) => "")
+    # check extensions - extensions defined in exts_compressed must be defined as funcs in run_decompress_command()
+    compressed_q = false
+    ext_compressed = ""
+    exts_compressed = ["zip", "tar.gz"]
+    i = 1
+    while (!compressed_q) & (i <= length(exts_compressed))
+        ext = exts_compressed[i]
+
+        if check_file_extension(fn_download, ext)
+            compressed_q = true
+            ext_compressed = ext
+            fn_download_base = replace(fn_download, ".$(ext)" => "")
+        end
+
+        i += 1
+    end
+
+    # initialize the download query; if overwriting, we download. If not, check to see if it needs to be downloaded
+    download_q = overwrite_q
+    check_file_download_q = true
+    fp_check_download = joinpath(dir_out, fn_download)
+    fp_check_basename = joinpath(dir_out, fn_download_base)
+
+    # check output path
+    if !ispath(dir_out)
+        if mkpath_output_q
+            mkpath(dir_out)
+        else
+            @error ("Directory '$(dir_out)' not found. Set mkpath_output_q = true to create this directory.")
+        end
+    end
+
+    ##  temporarily change working directory, download the file, then unzip it
+    dir_cur = pwd()
+    cd(dir_out)
+
+    # if the unzipped directory exists and we are overwriting, remove it
+    if ispath(fp_check_basename) & !overwrite_q
+        @info "Directory '$(fp_check_basename)' found. It will not be overwritten.\n"
+        check_file_download_q = false
+    end
+
+    # check the zipfile
+    if check_file_download_q
+        if ispath(fp_check_download)
+            # if overwriting, remove and re-download (download_q is initialized as overwrite_q, so if not overwriting, download_q = False)
+            if overwrite_q
+                @info "File '$(fp_check_download)' found. Overwriting is set to true, so it will be removed and re-downloaded.\n"
+                rm(fp_check_download, recursive = true)
+            end
+        else
+            @info "File '$(fp_check_download)' not found. It will be downloaded."
+            download_q = true
+        end
+    end
+
+    # download the file if need be
+    if download_q
+        try
+            @info "Downloading data from '$(url_retrieve)'"
+            run(`curl -O $(url_retrieve)`)
+            @info "Downloaded '$(fn_download)' from '$(url_retrieve)'.\n"
+        catch
+            cd(dir_cur)
+            error("Download of $(url_retrieve) failed.")
+        end
+    end
+
+    # unzip if required (will occur if the unzipped file was not found or needs to be overwritten)
+    if ispath(fn_download)
+        if check_file_download_q & compressed_q & decompress_q
+            @info "Decompressing '$(fn_download)' into '$(fp_check_basename)'...\n"
+            run_decompress_command(fn_download, fn_download_base, ext_compressed)
+            #run(`unzip $(fn_download) -d $(fn_download_base)`)
+            @info "Done.\n"
+        end
+    else
+        cd(dir_cur)
+        @error ("There was an error with curl in downloading '$(fn_download)': File '$(fn_download)' not found in '$(dir_out)'.")
+    end
+
+    # change back to previous directory
+    cd(dir_cur)
+
+    # return file path if successfully decompressed (base); otherwise, full path
+    fn_return = (check_file_download_q & compressed_q & decompress_q) ? fn_download_base : fn_download
+    return joinpath(dir_out, fn_return)
+end
+
+
+##  decompression command
+"""
+    run_decompress_command(fp_decompress::String, dir_out::String, func::String)
+
+    Decompress a file based on zip or tar.gz (add others as well)
+
+    - fp_decompress: name of file to decompress using function func
+
+    - dir_out: output directory to unzip to
+
+    - func: 'zip' or 'tar.gz'
+
+"""
+function run_decompress_command(fp_decompress::String, dir_out::String, func::String)
+
+    # check function input
+    valid_funcs = ["zip", "tar.gz"]
+    if !(func in valid_funcs)
+        str_vf = print_valid_values(valid_funcs)
+        error("Invalid func '$(func)' specified in format_unzip_command: valid values are $(str_vf)")
+    end
+
+    # run output function
+    try
+        if func == "zip"
+            decompress = run(`unzip $(fp_decompress) -d $(dir_out)`)
+        elseif func == "tar.gz"
+            ENV["COPYFILE_DISABLE"] = 1
+            decompress = run(`tar -xvzf $(fp_decompress) -C $(dir_out)`)
+        end
+
+        return decompress
+
+    catch
+        error("Problem decompressing file '$(fp_decompress)' using function '$(func)'.")
+    end
+end
+
 
 ##  FUNCTION FOR TRACKING TIME TO BUILD DB
 function track_timer_db(checkpoint::Int64, time_0::Float64)
@@ -300,7 +851,7 @@ function track_timer_db(checkpoint::Int64, time_0::Float64)
 end
 
 
-# use try_parse_float to attempt to parse objects into a float; use multiple dispatch to avoid conditionals
+##  use try_parse_float to attempt to parse objects into a float; use multiple dispatch to avoid conditionals
 function try_parse_float(x::String)
     tp = tryparse(Float64, x)
     if tp == nothing

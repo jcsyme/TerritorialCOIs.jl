@@ -21,48 +21,7 @@ state = "CA"
 # load support functions
 include("support_functions.jl")
 include("census_geo_functions.jl")
-
-
-####################
-#    STRUCTURES    #
-####################
-
-struct AttributeTable
-
-    fp_table::String
-    key::Symbol
-    fields_to_dict::Array{Symbol, 1}
-    table
-    field_maps
-
-    function AttributeTable(fp_table::String, key::Symbol, fields_to_dict::Array{Symbol, 1})
-
-        # verify table exists and check keys
-        table = read_csv(check_path(fp_table, false), true)
-        fields_to_dict = [x for x in fields_to_dict if x != key]
-        check_fields!(table, [[key]; fields_to_dict])
-
-        # check key
-        if length(Set(table[:, key])) < nrow(table)
-            error("Invalid key '$(key)' found in $(fp_table): the key is not unique. Check the table and specify a unique key.")
-        end
-        # next, create dict maps
-        field_maps = Dict()
-        for fld in fields_to_dict
-            field_fwd = "$(key)_to_$(fld)"
-            field_rev = "$(fld)_to_$(key)"
-
-            field_maps[field_fwd] = build_dict(table[:, [key, fld]])
-            # check for 1:1 correspondence before adding reverse
-            vals_unique = Set(table[:, fld])
-            if (length(vals_unique) == nrow(table))
-                field_maps[field_rev] = build_dict(table[:, [fld, key]])
-            end
-        end
-
-        return new(fp_table, key, fields_to_dict, table, field_maps)
-    end
-end
+include("data_structures.jl")
 
 
 
@@ -116,7 +75,7 @@ end
 
 function read_adjmat(dir_adjmats::String, census_sgd::CensusStateGeoDataset, attribute_gl::AttributeTable, return_type::String = "DataFrame")
 
-    fp_read = joinpath(dir_adjmats, census_sgd.adjmat_filename)
+    fp_read = joinpath(dir_adjmats, census_sgd.filename_adjmat)
 
     if return_type == "FilePath"
         return fp_read
@@ -126,8 +85,8 @@ function read_adjmat(dir_adjmats::String, census_sgd::CensusStateGeoDataset, att
 
         # read the adjacency matrix, then check fields
         df_adjmat = read_csv(fp_read, true);
-        field_i = Symbol("$(census_sgd.geo_key)_i")
-        field_j = Symbol("$(census_sgd.geo_key)_j")
+        field_i = Symbol("$(census_sgd.key_geo)_i")
+        field_j = Symbol("$(census_sgd.key_geo)_j")
         fields_req = [field_i, field_j]
         check_fields!(df_adjmat, fields_req)
 
@@ -142,6 +101,7 @@ function read_adjmat(dir_adjmats::String, census_sgd::CensusStateGeoDataset, att
 end
 
 
+
 ## high level directory structure
 dir_proj = dirname(dirname(@__FILE__))
 dir_data = check_path(joinpath(dirname(dir_proj), "data"), false)
@@ -153,27 +113,25 @@ dir_ref = check_path(joinpath(dir_proj, "ref"), false)
 
 ##  get configuration and do some data cleaning on the dictionary
 fp_config_cois = check_path(joinpath(dir_proj, "coi_clustering.config"), false)
-dict_coi_config = parse_config(fp_config_cois)
-dict_coi_config["state_abbreviation"] = uppercase(dict_coi_config["state_abbreviation"])
-dict_coi_config["table_retrieval_mode"] = lowercase(dict_coi_config["table_retrieval_mode"])
+config = Configuration(fp_config_cois, [:coi_geo_level, :similarity_function, :state_abbreviation, :table_retrieval_mode, :year_acs, :year_census])
 
 
 ##  create the CensusStateGeoDataset object; start by retrieving FIPS table from CSV ro from SQL query
 fp_csv_fips_by_state = check_path(joinpath(dir_ref, "fips_by_state.csv"), false)
-if dict_coi_config["table_retrieval_mode"] == "csv"
+if config.get("table_retrieval_mode") == "csv"
     query_fips_by_state = ""
-elseif dict_coi_config["table_retrieval_mode"] == "sql"
+elseif config.get("table_retrieval_mode") == "sql"
     field_state_fips = :STATE
     field_state_abv = :STUSAB
     field_state_name = :STATE_NAME
     # build query
     query_fips_by_state = "select $(field_state_fips), $(field_state_abv), $(field_state_name) from "
 end
-df_fips_by_state = get_table(dict_coi_config["table_retrieval_mode"], fp_csv_fips_by_state, query_fips_by_state)
+df_fips_by_state = get_table(config.get("table_retrieval_mode"), fp_csv_fips_by_state, query_fips_by_state)
 geo_dataset = CensusStateGeoDataset(
-    dict_coi_config["state_abbreviation"],
-    dict_coi_config["year_census"],
-    dict_coi_config["coi_geo_level"],
+    config.get("state_abbreviation"),
+    config.get("year_census"),
+    config.get("coi_geo_level"),
     df_fips_by_state
 )
 
@@ -183,7 +141,7 @@ dir_geo = check_path(joinpath(dir_data, "geo_$(geo_dataset.census_year)"), true)
 dir_geo_shp = check_path(joinpath(dir_geo, "shp"), true)
 dir_geo_adjmats = check_path(joinpath(dir_geo, "sparse_adjacency_matrices"), true)
 # file paths
-fp_csv_adjmat_out = joinpath(dir_geo_adjmats, geo_dataset.adjmat_filename)
+fp_csv_adjmat_out = joinpath(dir_geo_adjmats, geo_dataset.filename_adjmat)
 
 
 
@@ -194,11 +152,13 @@ fp_csv_adjmat_out = joinpath(dir_geo_adjmats, geo_dataset.adjmat_filename)
 
 # TEMPORARY TURN OFF OF ACS
 
-#=
+
 ##  set some ACS directories/filepaths
-year_acs = dict_coi_config["year_acs"]
-dir_acs = check_path(joinpath(dir_data, "ACS_$(year_acs)"), false)
-dir_ref_acs = check_path(joinpath(dir_ref, "ACS_$(year_acs)"), false)
+dir_acs = check_path(joinpath(dir_data, "ACS_$(geo_dataset.census_year)"), false)
+dir_ref_acs = check_path(joinpath(dir_ref, "ACS_$(geo_dataset.census_year)"), false)
+#
+fp_csv_extraction_fields_acs = joinpath(dir_ref, "extraction_fields-acs_$(geo_dataset.census_year).csv")
+#=
 #acs subdirectories
 dir_acs_templates = check_path(joinpath(dir_acs, "$(year_acs)_5yr_Summary_FileTemplates"), false)
 dir_acs_data = check_path(joinpath(dir_acs, "$(geo_dataset.state_name)_Tracts_Block_Groups_Only"), false)
@@ -210,6 +170,7 @@ dir_pl = check_path(joinpath(dir_data, "Census_$(geo_dataset.census_year)", "pl9
 dir_pls_out = check_path(joinpath(dirname(dir_pl), "pl_csvs"), true)
 dir_pls_out_completed = check_path(joinpath(dir_pls_out, "completed"), true)
 
+fp_csv_extraction_fields_file_reduce = joinpath(dir_ref, "extraction_fields_2020_pl94_file_reduce.csv")
 
 ##  load attributes
 attribute_geo_level = AttributeTable(joinpath(dir_ref, "attribute_geo_level.csv"), :geo_level, [:fips_code_length])

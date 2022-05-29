@@ -9,7 +9,7 @@ struct SimilarityFunction
 
     function SimilarityFunction(function_name)
 
-        valid_similarity_functions = ["cosine", "euclidean", "normalized_angle"]
+        valid_similarity_functions = ["cosine", "euclidean", "normalized_angle", "trivial"]
 
         if !(function_name in valid_similarity_functions)
             error("Invalid function_name '$(function_name)': Valid values are $(print_valid_values(valid_similarity_functions)).")
@@ -111,6 +111,18 @@ function similarity_euclidean(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 
     return wt
 end
 
+##  get the cosine of the angle between population categories with weights vec_sim_weights
+function similarity_trivial(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2}, vec_sim_weights::Array{Float64, 1}, replace_nans::Float64 = cos(pi/4))
+
+    # validate similarity components
+    validate_similarity_components!(matrix_1, matrix_2, vec_sim_weights)
+
+    # return the trivil weighting (unweighted adjacency matrix)
+    wt = ones(size(matrix_1)[1])
+
+    return wt
+end
+
 ##  use get_weights to generate the weights before passing to community detection
 function get_weights(
     df_adjmat::DataFrame,
@@ -155,6 +167,8 @@ function get_weights(
         vec_w = similarity_normalized_angle(m_i, m_j, vec_field_weights)
     elseif similarity_function.function_name == "euclidean"
         vec_w = similarity_euclidean(m_i, m_j, vec_field_weights)
+    elseif similarity_function.function_name == "trivial"
+        vec_w = similarity_trivial(m_i, m_j, vec_field_weights)
     end
 
     return vec_w
