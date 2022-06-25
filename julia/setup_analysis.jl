@@ -72,6 +72,14 @@ function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::String,
     return substrs
 end
 
+##  dispatch to symbol for geo_level
+function fips_component_from_fips(fips_str::String, geo_level::Symbol, attribute_gl::AttributeTable)
+    return fips_component_from_fips(fips_str, String(geo_level), attribute_gl)
+end
+function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::String, attribute_gl::AttributeTable)
+    return fips_component_from_fips(fips_str, String(geo_level), attribute_gl)
+end
+
 
 function read_adjmat(dir_adjmats::String, census_sgd::CensusStateGeoDataset, attribute_gl::AttributeTable, return_type::String = "DataFrame")
 
@@ -142,6 +150,7 @@ dir_geo_shp = check_path(joinpath(dir_geo, "shp"), true)
 dir_geo_adjmats = check_path(joinpath(dir_geo, "sparse_adjacency_matrices"), true)
 # file paths
 fp_csv_adjmat_out = joinpath(dir_geo_adjmats, geo_dataset.filename_adjmat)
+fp_csv_similarity_fields = joinpath(dir_ref, "similarity_fields.csv")
 
 
 
@@ -174,7 +183,7 @@ fp_csv_extraction_fields_file_reduce = joinpath(dir_ref, "extraction_fields_2020
 
 ##  load attributes
 attribute_geo_level = AttributeTable(joinpath(dir_ref, "attribute_geo_level.csv"), :geo_level, [:fips_code_length])
-attribute_similarity_fields = AttributeTable(joinpath(dir_ref, "attribute_similarity_fields.csv"), :field, [:include, :weight_range_min, :weight_range_max, :weight_range_nominal])
+attribute_similarity_fields_group_id = AttributeTable(joinpath(dir_ref, "attribute_similarity_fields_group_id.csv"), :similarity_fields_group_id, Array{Symbol, 1}())
 
 
 #=

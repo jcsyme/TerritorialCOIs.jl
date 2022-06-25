@@ -1,6 +1,62 @@
 using ExcelFiles
 using ExcelReaders
 include("support_functions.jl")
+include("data_structures.jl")
+
+
+
+##  structure to track similarity fields
+struct SimilarityFields
+
+    table_similarity_fields::DataFrame
+    table_similarity_fields_group_id::DataFrame
+    attribute_similarity_fields_group_id::AttributeTable
+    add_new_sum_fields::Bool
+    dict_dataset_to_raw_fields::Dict{Symbol, Array{Symbol, 1}}
+    dict_raw_fields_to_similarity_fields::Dict{Symbol, Symbol}
+    dict_similarity_fields_to_raw_fields::Dict{Symbol, Array{Symbol, 1}}
+
+    function SimilarityFields(table_similarity_fields::DataFrame, table_similarity_fields_group_id::DataFrame)
+
+        ##############################
+        #    CHECK SPECIFICATIONS    #
+        ##############################
+
+        # check fields in table_similarity_fields
+        check_fields!(table_similarity_fields, [:dataset, :field])
+        check_fields!(table_similarity_fields_group_id, [:similarity_fields_group_id, :field_code_prefix, :count_units, :census_level, :weight_range_min, :weight_range_max, :weight_range_nominal])
+        # check for aggregation field definition--if it doesn't exist, create it
+        check_agg = check_fields!(table_similarity_fields, [:field_agg]; throw_error_q = false)
+        table_similarity_fields[!, :field_agg] = !check_agg ? table_similarity_fields[!, :field] : table_similarity_fields[!, :field_agg]
+        add_new_sum_fields = !(table_similarity_fields[!, :field_agg] == table_similarity_fields[!, :field])
+        table_similarity_fields = sort(unique(table_similarity_fields), [:dataset, :field_agg, :field])
+
+        ##########################
+        #    BUILD COMPONENTS    #
+        ##########################
+
+        # attribute table
+        attribute_similarity_fields_group_id = AttributeTable(table_similarity_fields_group_id, :similarity_fields_group_id, Array{Symbol, 1}())
+
+        # build a dictionary of similarity fields by type
+        dict_similarity_fields_to_raw_fields = build_dict(table_similarity_fields[:, [:field_agg, :field]]; type_in = Symbol, type_out = Symbol, force_array_image_q = true)
+        dict_raw_fields_to_similarity_fields = build_dict(table_similarity_fields[:, [:field, :field_agg]]; type_in = Symbol, type_out = Symbol)
+        dict_dataset_to_raw_fields = build_dict(table_similarity_fields[:, [:dataset, :field]]; type_in = Symbol, type_out = Symbol, force_array_image_q = true)
+
+        #
+        return new(
+            table_similarity_fields,
+            table_similarity_fields_group_id,
+            attribute_similarity_fields_group_id,
+            add_new_sum_fields,
+            dict_dataset_to_raw_fields,
+            dict_raw_fields_to_similarity_fields,
+            dict_similarity_fields_to_raw_fields
+        )
+    end
+end
+
+
 
 ##  start with structures
 struct CensusStateGeoDataset
@@ -9,6 +65,7 @@ struct CensusStateGeoDataset
     census_year::Int64
     geo_level::String
     df_census_reference::DataFrame
+    build_grouped_census_data::Function
     clean_geoids_with_summary_levels::Function
     dict_fips_components::Dict{Symbol, Array{Int64, 1}}
     dict_fips_summary_level_codes::Dict{Symbol, String}
@@ -23,6 +80,7 @@ struct CensusStateGeoDataset
     filename_tigerline_base::String
     get_acs5_headers::Function
     get_fips_component::Function
+    get_lrn_dictionaries::Function
     get_headers::Function
     get_pl94_headers::Function
     get_state_data!::Function
@@ -31,6 +89,10 @@ struct CensusStateGeoDataset
     key_geo_by_year::Symbol
     key_logical_record::Symbol
     list_dataset_tables_in_dir::Function
+    merge_acs_data_to_block_group::Function
+    merge_acs_pl94_to_shared_df::Function
+    merge_acs_to_shared_level::Function
+    read_acs5_geodata::Function
     read_census_data::Function
     state_fips::String
     state_name::String
@@ -301,6 +363,30 @@ struct CensusStateGeoDataset
             tuple_out = get_acs5_headers(pwd(); kwargs...)
             rm(filename_acs5_base, recursive = true)
             return tuple_out
+        end
+
+        ##  read geodata as a data frame
+        function read_acs5_geodata(
+            dir_out::String;
+            headers_sheet_name::String = excel_acs5_headers_sheet_name_geoheaders
+        )
+
+            if !ispath(dir_out)
+                @error ("Error in read_acs5_geodata: path '$(dir_out)' not found.")
+            end
+
+            # get headers from excel file
+            dir_sf_templates = get_state_data!(:acs5_summary_file_templates, dir_acs)
+            fp_df_geoheaders = joinpath(dir_sf_templates, filename_acs5_geofile_template)
+            dict_headers = get_excel_as_dict(fp_df_geoheaders)
+            headers = Symbol.(names(dict_headers[headers_sheet_name]))
+
+            # read csv
+            fp_df_geo = joinpath(dir_acs, filename_acs5_base, filename_acs5_geo)
+            df_geo = read_csv(fp_df_geo, true)
+            rename!(df_geo, headers)
+
+            return df_geo
         end
 
 
@@ -629,6 +715,114 @@ struct CensusStateGeoDataset
         #    FUNCTIONS - GENERAL DATA    #
         ##################################
 
+        ##
+        function build_grouped_census_data(
+            dict_dirs::Dict{Symbol, String},
+            similarity_fields::SimilarityFields,
+            attribute_gl::AttributeTable;
+            return_level::Symbol = Symbol(geo_level),
+            aggregate_fields_from_sim_fields::Bool = true,
+            kwargs...
+        )
+            # get shared datasets
+            datasets = collect(intersect(keys(dict_dirs), keys(similarity_fields.dict_dataset_to_raw_fields)))
+            check_valid_values!(collect(datasets), [:acs5, :pl94])
+
+            # read the datasets
+            dict_datasets = Dict()
+            for dataset in datasets
+                if (dataset == :acs5)
+                    # default to return both
+                    return_levels_cur = [:block_group, :tract]
+                else
+                    return_levels_cur = [return_level]
+                end
+                #return_level_cur = (!(dataset in [:pl94]) & (return_level == :block)) ? :block_group : return_level
+                dict_datasets[dataset] = read_census_data(
+                    dict_dirs[dataset],
+                    similarity_fields.dict_dataset_to_raw_fields[dataset],
+                    dataset;
+                    return_levels = return_levels_cur
+                )
+            end
+
+            # put together the output
+            if issubset([:acs5, :pl94], datasets)
+                df_out = merge_acs_pl94_to_shared_df(
+                    dict_datasets[:acs5],
+                    dict_datasets[:pl94],
+                    return_level,
+                    attribute_gl
+                )
+            elseif (length(datasets) == 1)
+                # get the output data frame
+                ds = datasets[1]
+                df_out = dict_datasets[ds]
+                if ds == :acs5
+                    dict_kwargs = check_kwargs(merge_acs_to_shared_level; kwargs...)
+                    dict_field_to_level, df_out = merge_acs_to_shared_level(df_out, return_level, attribute_gl; dict_kwargs...)
+                else
+                    return_level_cur = collect(keys(df_out))[1]
+                    df_out = df_out[return_level_cur]
+                    # put the field to level dictionary together
+                    nms = Symbol.(names(df_out))
+                    pop!(nms, key_geo)
+                    dict_field_to_level = Dict(zip(nms, [return_level_cur for x in 1:length(nms)]))
+                end
+                dict_field_to_source = Symbol.(setdiff(names(df_out), [String(key_geo)]))
+                dict_field_to_source = Dict(zip(dict_field_to_source, [ds for x in 1:length(dict_field_to_source)]))
+
+                df_out = (dict_field_to_level, dict_field_to_source, df_out)
+            end
+
+            # aggreate to new similarity fields?
+            if aggregate_fields_from_sim_fields & similarity_fields.add_new_sum_fields
+
+                @info("Aggregate similarity fields found in build_grouped_census_data and aggregate_fields_from_sim_fields == true. Aggregating to new fields.\n\tNote that aggregate fields should be defined in similarity_fields.attribute_similarity_fields_group_id in order to be used.")
+
+                # get summing dictionary
+                dict_sum_info = Dict{Symbol, Array{Symbol, 1}}()
+                for field_targ in keys(similarity_fields.dict_similarity_fields_to_raw_fields)
+                    fields_source = similarity_fields.dict_similarity_fields_to_raw_fields[field_targ]
+                    # use dict_field_to_level to get existing levels
+                    levels = get.((df_out[1], ), fields_source, nothing)
+                    if (length(Set(levels)) == 1) & !(nothing in levels)
+                        dict_sum_info[field_targ] = fields_source
+                    else
+                        @error("\tTarget aggregation field '$(field_targ)' dropped from aggregation: fields associated with different Census levels cannot be combined.")
+                    end
+                end
+
+                # aggregate
+                df_agg = aggregate_df_columns_from_dict(df_out[3], dict_sum_info; force_int_q = true)
+                df_out = (df_out[1], df_out[2], df_agg)
+            end
+
+            return df_out
+
+        end
+
+
+        ##  get dictionaries of LOGRECNOs and levels
+        function get_lrn_dictionaries(dir_out::String)
+
+            # read geodata
+            df_geo_acs = read_acs5_geodata(dir_out)
+            dict_lrns = Dict()
+            dict_lrns_by_lev = Dict()
+
+            for lev in keys(dict_fips_summary_level_codes)
+                lev_summary = tryparse(Int64, dict_fips_summary_level_codes[lev])
+                lrns_cur = filter(x -> (x[:SUMLEVEL] == lev_summary), df_geo_acs)[:, :LOGRECNO]
+
+                dict_lrns = merge(dict_lrns, Dict(zip(lrns_cur, [lev for x in lrns_cur])))
+                dict_lrns_by_lev[lev] = lrns_cur
+            end
+
+            return dict_lrns, dict_lrns_by_lev
+        end
+
+
         ##  get_state_data! checks for Census data and downloads & decompresses it if it is not available
         """
             get_state_data!(census_data::Symbol, dir_out::String, overwrite_q::Bool = false, unzip_q::Bool = true)
@@ -679,11 +873,174 @@ struct CensusStateGeoDataset
         end
 
 
+        #  merge the acs output dictionary to the block_group level by either allocation or tract-level totals
+        function merge_acs_data_to_block_group(
+            dict_data_acs::Dict{Symbol,DataFrame},
+            attribute_gl::AttributeTable;
+            drop_zero_fields::Bool = false
+        )
+
+            # get fields to check
+            fields_geo = [key_geo]
+            fields_data = sort(collect(setdiff(Symbol.(intersect(names.(values(dict_data_acs))...)), fields_geo)))
+            levels_by_field = [:block_group for x in fields_data]
+            mask_tract = zeros(length(levels_by_field))
+
+            # check keys (needs at least block_group)
+            check_keys!(dict_data_acs, [:block_group])
+            ordered_levels = [:block_group, :tract]
+            ordered_levels = [x for x in ordered_levels if x in keys(dict_data_acs)]
+
+            # initialization, then loop over fields to check level
+            fields_drop = []
+            merge_tract_to_bg_q = (:tract in ordered_levels)
+
+            for fld in enumerate(fields_data)
+
+                i, fld = fld
+                drop_q = false
+                potential_tract_level_var_q = false
+
+                for lev in ordered_levels
+                    s_vals = Set(dict_data_acs[lev][:, fld])
+
+                    if (lev == :block_group)
+                        # no action if there are multiple values; here, assume it's at block group level and we don't have to modify levels_by_field
+                        potential_tract_level_var_q = ((length(s_vals) == 1) & (0 in s_vals))
+                        drop_q = potential_tract_level_var_q ? !merge_tract_to_bg_q : drop_q
+                    elseif (lev == :tract)
+                        if potential_tract_level_var_q
+                            drop_q = drop_q | ((length(s_vals) == 1) & (0 in s_vals))
+                            levels_by_field[i] = !drop_q ? :tract : levels_by_field[i]
+                            mask_tract[i] = 1
+                        end
+                    end
+                end
+
+                drop_q ? push!(fields_drop, fld) : nothing
+            end
+
+
+            # get field levels and split
+            dict_field_to_level = Dict(zip(fields_data, levels_by_field))
+
+            if merge_tract_to_bg_q
+                # get indices
+                inds_tract = findall(x -> (x == 1), mask_tract)
+                inds_bg = sort(collect(setdiff(1:length(fields_data), inds_tract)))
+                fields_bg = fields_data[inds_bg]
+                fields_tract = fields_data[inds_tract]
+                # initialize output and join
+                df_out = copy(dict_data_acs[:block_group][:, [[key_geo]; fields_bg]])
+                field_merge_tract = Symbol("$(key_geo)_TRACT")
+                df_out[!, field_merge_tract] = fips_component_from_fips.(df_out[!, key_geo], "tract", (attribute_gl, ))
+                df_out = leftjoin(df_out, dict_data_acs[:tract][:, [[key_geo]; fields_tract]], on = (field_merge_tract => key_geo))
+                # drop geoid tract
+                select!(df_out, Not([field_merge_tract]))
+            else
+                df_out = dict_data_acs[:block_group]
+            end
+
+            drop_zero_fields ? select!(df_out, Not(fields_drop)) : nothing
+            return dict_field_to_level, df_out
+        end
+
+
+        ##  merge acs to pl94
+        function merge_acs_pl94_to_shared_df(
+            dict_data_acs::Dict{Symbol,DataFrame},
+            dict_data_pl94::Dict{Symbol,DataFrame},
+            level::Symbol,
+            attribute_gl::AttributeTable;
+            kwargs...
+        )
+
+            field_geo = key_geo
+            # level has to be in pl94 (if block)
+            check_valid_values!([level], [:block, :block_group, :tract])
+            check_keys!(dict_data_pl94, [level])
+            if (level == :block)
+                merge_acs_keys_q = check_keys!(dict_data_acs, [:block_group]; throw_error_q = false) | check_keys!(dict_data_acs, [:tract]; throw_error_q = false)
+                !merge_acs_keys_q ? @error("No valid ACS keys found to merge to a block.") : nothing
+            else
+                check_keys!(dict_data_acs, [level])
+                merge_acs_keys_q = true
+            end
+
+            #
+            if level == :block
+                level_acs = (:block_group in keys(dict_data_acs)) ? :block_group : :tract
+            else
+                level_acs = level
+            end
+
+            # get the pl94 and acs dataframes, build field dictionary, then check shared fields
+            df_pl = copy(dict_data_pl94[level])
+            dict_field_to_level = Dict(zip(Symbol.(names(df_pl)), [level for x in 1:ncol(df_pl)]))
+            pop!(dict_field_to_level, key_geo)
+            # get acs data and merge field to level dictionary
+            dict_field_to_level_acs, df_acs = merge_acs_to_shared_level(dict_data_acs, level_acs, attribute_gl; kwargs...)
+            dict_field_to_level = merge(dict_field_to_level, dict_field_to_level_acs)
+
+            fields_shared = Symbol.(collect(intersect(Set(names(df_pl)), Set(names(df_acs)))))
+            if length(fields_shared) > 1
+                # default to select pl94
+                fields_drop_acs = setdiff(Symbol.(names(df_acs)), [field_geo])
+                select!(df_acs, Not(fields_drop_acs))
+            end
+
+            if merge_acs_keys_q
+                # prepare pl94 for merge
+                field_merge_temp = Symbol("$(field_geo)_MERGE")
+                df_pl[!, field_merge_temp] = fips_component_from_fips.(df_pl[!, field_geo], level_acs, (attribute_gl, ))
+                # dictionary of field sources
+                fields_pl = setdiff(Symbol.(names(df_pl)), [field_geo])
+                fields_acs = setdiff(Symbol.(names(df_acs)), [field_geo])
+                dict_field_to_source = Dict(zip(fields_pl, [:pl94 for x in fields_pl]))
+                dict_field_to_source = merge(dict_field_to_source, Dict(zip(fields_acs, [:acs5 for x in fields_acs])))
+                pop!(dict_field_to_source, field_merge_temp)
+                # merge
+                df_pl = leftjoin(df_pl, df_acs, on = (field_merge_temp => field_geo))
+                select!(df_pl, Not([field_merge_temp]))
+
+                #
+                # PLACEHOLDER: SUPPORT FOR OTHER MERGES, INCLUDING SCALING
+                #
+
+            end
+
+            return dict_field_to_level, dict_field_to_source, df_pl
+        end
+
+
+        ##  merge acs to a shared level
+        function merge_acs_to_shared_level(
+            dict_data_acs::Dict{Symbol,DataFrame},
+            level::Symbol,
+            attribute_gl::AttributeTable;
+            kwargs...
+        )
+            # check that the level
+            check_keys!(dict_data_acs, [level])
+
+            if level == :tract
+                nms = Symbol.(names(dict_data_acs[level]))
+                dict_field_to_level = Dict(zip(nms, [level for x in nms]))
+                pop!(dict_field_to_level, key_geo)
+                return dict_field_to_level, dict_data_acs[level]
+            elseif level == :block_group
+                return merge_acs_data_to_block_group(dict_data_acs, attribute_gl; kwargs...)
+            end
+        end
+
+
+
         return new(
             state_abv,
             census_year,
             geo_level,
             df_census_reference,
+            build_grouped_census_data,
             clean_geoids_with_summary_levels,
             dict_fips_components,
             dict_fips_summary_level_codes,
@@ -698,6 +1055,7 @@ struct CensusStateGeoDataset
             filename_tigerline_base,
             get_acs5_headers,
             get_fips_component,
+            get_lrn_dictionaries,
             get_headers,
             get_pl94_headers,
             get_state_data!,
@@ -706,6 +1064,10 @@ struct CensusStateGeoDataset
             key_geo_by_year,
             key_logical_record,
             list_dataset_tables_in_dir,
+            merge_acs_data_to_block_group,
+            merge_acs_pl94_to_shared_df,
+            merge_acs_to_shared_level,
+            read_acs5_geodata,
             read_census_data,
             state_fips,
             state_name,

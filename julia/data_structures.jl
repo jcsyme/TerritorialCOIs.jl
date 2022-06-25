@@ -13,9 +13,9 @@ struct AttributeTable
     function AttributeTable(fp_table::Union{String,DataFrame}, key::Symbol, fields_to_dict::Array{Symbol, 1})
 
         # verify table exists and check keys
-        if typeof(fp_table) == String
+        if isa(fp_table, String)
             table = read_csv(check_path(fp_table, false), true)
-        elseif typeof(fp_table) == DataFrame
+        elseif isa(fp_table, DataFrame)
             table = fp_table
             fp_table = "NONE"
         end

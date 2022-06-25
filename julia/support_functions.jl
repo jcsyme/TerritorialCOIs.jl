@@ -4,23 +4,108 @@ using Random
 using ExcelFiles
 using ExcelReaders
 
+
+##  USE A DICTIONARY TO DEFINE SECONDARY SUM COLUMNS
+function aggregate_df_columns_from_dict(
+    df_in::DataFrame,
+    dict_sum_fields::Dict{Symbol, Array{Symbol, 1}};
+    force_int_q::Bool = false
+)
+
+    # set some fields
+    fields_df = Symbol.(names(df_in))
+    fields_dat_targ = sort([x for x in keys(dict_sum_fields) if issubset(dict_sum_fields[x], fields_df)])
+    fields_dat_source = vcat(get.((dict_sum_fields, ), fields_dat_targ, nothing)...)
+    fields_dat_drop = sort(setdiff(collect(keys(dict_sum_fields)), fields_dat_targ))
+    fields_index = [x for x in fields_df if !(x in fields_dat_source)]
+    # notify if applicable
+    (length(fields_dat_drop) > 0) ? @info("Invalid field specifications found in aggregate_df_columns_from_dict: dropping fields $(print_valid_values(fields_dat_drop))") : nothing
+
+    # initialize output components
+    df_index = df_in[:, fields_index]
+    matrix_sums = zeros(nrow(df_in), length(fields_dat_targ))
+
+    for field in enumerate(fields_dat_targ)
+        i, field = field
+        fields_sum = dict_sum_fields[field]
+        matrix_sums[:, i] = (length(fields_sum) == 1) ? df_in[:, fields_sum[1]] : sum.(eachrow(df_in[:, fields_sum]))
+    end
+
+    matrix_sums = force_int_q ? Int64.(round.(matrix_sums)) : matrix_sums
+    matrix_sums = DataFrame(matrix_sums, fields_dat_targ)
+    matrix_sums = hcat(df_index, matrix_sums)
+
+    return matrix_sums[:, [sort(fields_index); sort(fields_dat_targ)]]
+end
+
+
+##  BOUND VALUES IN A VECTOR
+function bound_value(x::Float64, bounds::Tuple{Float64, Float64} = (0.0, 1.0))
+
+    b0 = minimum(bounds)
+    b1 = maximum(bounds)
+
+    return minimum([maximum([b0, x]), b1])
+end
+function bound_value(x::Int64, bounds::Tuple{Float64, Float64} = (0.0, 1.0))
+    return Int64(bound_value(Float64(x), bounds))
+end
+function bound_value(array_vals::Array, bounds::Tuple{Float64, Float64} = (0.0, 1.0))
+    return bound_value.(array_vals, (bounds, ))
+end
+
+
 ##  FUNCTION build_dict IS USED TO QUICKLY BUILD DICTIONARIES FROM DATAFRAMES
-function build_dict(df_in::DataFrame)
+function build_dict(
+    df_in::DataFrame;
+    type_in::Union{DataType, Nothing} = nothing,
+    type_out::Union{DataType, Nothing} = nothing,
+    force_array_image_q::Bool = false,
+    force_tuple_domain_q::Bool = false
+)
 
-    sz = size(df_in)
-    n = sz[2]
+    n = size(df_in)[2]
+    set_type_in_q = !isa(type_in, Nothing)
+    set_type_out_q = !isa(type_out, Nothing)
 
-    if n == 2
-        #in two columns, simply map a to b
-        dict_out = Dict([x for x in zip(df_in[:, 1], df_in[:, 2])])
+    # set image and domain
+    image = set_type_out_q ? type_out.(df_in[:, n]) : df_in[:, n]
+    if (n == 2) & !force_tuple_domain_q
+        domain = set_type_in_q ? type_in.(df_in[:, 1]) : df_in[:, 1]
     else
-        #if there are more than two columns, leading columns are tuples
-        fields_key = names(df_in)[1:(n - 1)]
-        tups = [tuple(x...) for x in eachrow(Matrix(df_in[:, fields_key]))]
-        dict_out = Dict([x for x in zip(tups, df_in[:, names(df_in)[n]])])
+        domain = set_type_in_q ? [tuple((type_in.(x))...) for x in eachrow(Matrix(df_in[:, 1:(n - 1)]))] : [tuple(x...) for x in eachrow(Matrix(df_in[:, 1:(n - 1)]))]
+    end
+
+    if (length(Set(domain)) == length(domain)) & !force_array_image_q
+        #in two columns, simply map a to b
+        dict_out = Dict(zip(domain, image))
+    else
+        @info("Injection not found in build_dict: mapping multivalued image as lists.")
+        dict_out = Dict{eltype(domain), typeof(image)}()
+        df_group = DataFrame(:domain => domain, :image => image)
+        gb = groupby(df_group, [:domain]);
+
+        for gdf in gb
+            key = gdf[1, :domain]
+            dict_out[key] = gdf[:, :image]
+        end
     end
 
     return dict_out
+end
+
+
+##  build an inverse dictionary
+function build_dict_inverse(dict_in::Dict)
+    keys_dict = collect(keys(dict_in))
+    vals_dict = collect(values(dict_in))
+
+    if (length(Set(keys_dict)) == length(Set(vals_dict))) & (length(Set(vals_dict)) == length(vals_dict))
+        return Dict([(dict_in[x], x) for x in keys_dict])
+    else
+        @error ("The input dictionary in build_dict_inverse is not injective and does not have an inverse.")
+        return nothing
+    end
 end
 
 
@@ -42,14 +127,20 @@ end
 
 
 ##  functions for checking fields/keys
-function check_fields!(data_frame::DataFrame, fields_check::Array{Symbol, 1})
+function check_fields!(data_frame::DataFrame, fields_check::Array{Symbol, 1}; throw_error_q::Bool = true)
     # verify fields
     fields_req = Set(String.(fields_check))
 
     if !issubset(fields_req, Set(names(data_frame)))
-        str_missing_fields = setdiff(Set(names(data_frame)), fields_req)
+        str_missing_fields = setdiff(fields_req, Set(names(data_frame)))
         str_missing_fields = join("'".*str_missing_fields.*"'", ", ")
-        error("Fields $(str_missing_fields) not found. Check the data frame.")
+
+        str_error = "Fields $(str_missing_fields) not found. Check the data frame."
+        throw_error_q ? error(str_error) : @error (str_error)
+
+        return (throw_error_q ? nothing : false)
+    else
+        return (throw_error_q ? nothing : true)
     end
 end
 
@@ -88,15 +179,35 @@ function check_keys!(
     end
 end
 
+
 function check_keys!(
     dict::Dict,
-    keys_check::Array{Symbol, 1},
+    keys_check::Vector,
     string_notify::String = "Keys ##MISSINGHERE## not found. Check the dictionary.";
+    override_type_mismatch::Bool = false,
     throw_error_q::Bool = true
 )
-    # verify fields
-    keys_req = Set(String.(keys_check))
-    keys_avail = Set(String.(collect(keys(dict))))
+    # check types
+    type_dict = eltype(keys(dict))
+    type_keys = eltype(keys_check)
+
+    if type_dict != type_keys
+        if override_type_mismatch
+            # verify fields
+            keys_req = Set(String.(keys_check))
+            keys_avail = Set(String.(collect(keys(dict))))
+
+        elseif !throw_error_q
+            @info("Type mistmatch found in check_keys!().")
+            return false
+        else
+            error("Type mistmatch found in check_keys!().")
+        end
+    else
+        keys_req = Set(keys_check)
+        keys_avail = Set(collect(keys(dict)))
+    end
+
 
     if !issubset(keys_req, keys_avail)
         str_missing_keys = setdiff(keys_req, keys_avail)
@@ -381,6 +492,59 @@ function get_table(mode::String, fp_csv::String, query::String)
     return df_in
 end
 
+
+##  merge a list of dataframes
+function merge_multi_dfs(
+    dfs_to_merge::Array{DataFrame, 1},
+    fields_merge_all::Array{Symbol, 1} = Array{Symbol, 1}();
+    drop_repeat_fields_q::Bool = true,
+    coalesce_val::Union{Real, Nothing, Missing} = 0
+)
+    # fields_merge_hierarchical = [geodata.key_geo, Symbol(dict_graph_vertex_key)]
+    valid_merge_keys = print_valid_values(fields_merge_all)
+    #
+    if length(dfs_to_merge) == 0
+        return []
+    end
+
+    # initialize and check for loop
+    df_out = dfs_to_merge[1]
+    if length(dfs_to_merge) > 1
+
+        dfs_to_merge = dfs_to_merge[2:end]
+
+        for df in enumerate(dfs_to_merge)
+            # reduce vars -- up index i to reflect position in inoput
+            i, df = df
+            i += 1
+
+            if isa(df, DataFrame)
+                # get current fields and those that are shared
+                nms_cur = Symbol.(names(df))
+                nms_out = Symbol.(names(df_out))
+                nms_shared = intersect(nms_cur,  nms_out)
+                fields_valid_merge = (length(fields_merge_all) > 0) ? fields_merge_all : nms_shared
+
+                if length(intersect(nms_cur, fields_valid_merge)) > 0
+                    # prepare fields for merge
+                    fields_drop = setdiff(nms_shared, fields_valid_merge)
+                    (length(fields_drop) > 0) ? @info("Dropping fields $(print_valid_values(fields_drop)) from axusiliary DataFrame at position $i: the fields already exist in df_sim.") : nothing
+                    df_merge = drop_repeat_fields_q ? select(df, Not(fields_drop)) : df
+
+                    # merge in data frame
+                    df_out = leftjoin(df_out, df_merge, on = fields_valid_merge, makeunique = !drop_repeat_fields_q)
+                    df_out = isa(coalesce_val, Real) ? coalesce.(df_out, coalesce_val) : df_out
+                else
+                    @error("Invalid DataFrame specification in build_all_graph_data: No valid merge keys found. Skipping merge of auxiliary data frame at position $i. \n\tValid merge keys are : $(valid_merge_keys)\n.")
+                end
+            else
+                @error("Invalid DataFrame specification in build_all_graph_data: type '$(typeof(df))' is not a DataFrame. Skipping merge of auxiliary data frame at position $i.")
+            end
+        end
+    end
+
+    return df_out
+end
 
 
 

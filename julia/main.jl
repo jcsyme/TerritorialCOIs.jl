@@ -180,7 +180,10 @@ function build_all_graph_data(
     geodata::CensusStateGeoDataset,
     attribute_gl::AttributeTable,
     df_adjacency::DataFrame,
-    dict_data_info::Dict{Symbol, Dict{Symbol, Any}}
+    dict_dirs::Dict{Symbol, String},
+    similarity_fields::SimilarityFields,
+    dfs_to_merge::Array{DataFrame, 1} = Array{DataFrame, 1}();
+    dict_graph_vertex_key::String = "vertex_id"
 )
 
     # validation and basic init
@@ -190,19 +193,19 @@ function build_all_graph_data(
     strlen = attribute_gl.field_maps["geo_level_to_fips_code_length"][geodata.geo_level]
 
     # check the data info dictinoary
-    datasets = collect(keys(dict_data_info))
+    datasets = collect(keys(dict_dirs))
     for k in datasets
         # check keys and then validity of types
-        keep_q = check_keys!(dict_data_info[k], [:path, :extraction_fields]; throw_error_q = false)
-        keep_q = (check_path(dict_data_info[k][:path], false) != "") & keep_q
-        keep_q = isa(dict_data_info[k][:extraction_fields], Array{Symbol, 1}) & keep_q
-        !keep_q ? pop!(dict_data_info, k) : nothing
+        keep_q = ispath(dict_dirs[k])
+        !keep_q ? @info("Path $(dict_dirs[k]) not found. It will be removed.") : nothing
+        !keep_q ? pop!(dict_dirs, k) : nothing
     end
     # update
-    datasets = collect(keys(dict_data_info))
+    datasets = collect(keys(dict_dirs))
 
     if length(datasets) == 0
-        @error "No valid datasets were entered in build_all_graph_data. Returning empty dataset."
+        @error "No valid datasets were entered in build_all_graph_data. Returning nothing."
+        return nothing
     end
 
     # add dummy weight and generate graph dictionary
@@ -210,18 +213,20 @@ function build_all_graph_data(
     dict_graph = prepare_sparse_adjmat(df_adjacency, field_key_i, field_key_j, :weight);
 
     # using the graph data, initialize
-    df_sim = copy(dict_graph["vertex_id"])
+    df_sim = copy(dict_graph[dict_graph_vertex_key])
     df_sim[!, geodata.key_geo] = clean_geo_id.(df_sim[:, :vertex_name], strlen)
     select!(df_sim, Not(:vertex_name))
 
     ##  get component data sets
-    for k in datasets
-        dict_data_out = geo_dataset.read_census_data(dict_data_info[k][:path], dict_data_info[k][:extraction_fields], k)
-        # TEMP: find better way to do a multi-join
-        @info "\tJoining dataset $(k) to graph data"
-        df_sim = leftjoin(df_sim, dict_data_out[Symbol(geodata.geo_level)], on = [geodata.key_geo])
-    end
+    dict_simfield_level, dict_simfield_source, df_sim = geodata.build_grouped_census_data(
+        dict_dirs,
+        similarity_fields,
+        attribute_gl
+    )
 
+    # add vetex id and check if additional dataframes need to be merged in
+    df_sim = leftjoin(df_sim, dict_graph[dict_graph_vertex_key], on = geo_dataset.key_geo => :vertex_name)
+    df_sim = merge_multi_dfs([df_sim; dfs_to_merge], [geo_dataset.key_geo])
 
-    return (dict_graph, df_sim)
+    return dict_graph, dict_simfield_level, dict_simfield_source, df_sim
 end
