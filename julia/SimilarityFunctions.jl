@@ -1,6 +1,27 @@
-###################
-#    FUNCTIONS    #
-###################
+module SimilarityFunctions
+
+# load required modules
+using DataFrames
+# local modules
+using SimilarityFieldObjects
+
+# export functions and structures
+export get_weights
+export get_weights_groups
+export inner_prod
+export similarity_cosine
+export similarity_euclidean
+export similarity_normalized_angle
+export similarity_trivial
+export SimilarityFunction
+export validate_similarity_components!
+
+
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
 
 ##  function for getting the dot product of rows across mat_1 and mat_2
 function inner_prod(mat_1::Array{Int64, 2}, mat_2::Array{Int64, 2})
@@ -48,6 +69,27 @@ function similarity_cosine(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2},
     return wt
 end
 
+
+##  get the euclidean distance between categorical proportions
+function similarity_euclidean(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2}, vec_sim_weights::Array{Float64, 1})
+
+    # validate similarity components
+    validate_similarity_components!(matrix_1, matrix_2, vec_sim_weights)
+
+    # build weighted matrices
+    d_w = diagm(vec_sim_weights)
+    v_ones = ones(length(vec_sim_weights))
+    w_norm = sum(d_w)^(1/2)
+
+    m_1_props = replace(matrix_1 ./ (matrix_1 * v_ones), NaN => 1/length(vec_sim_weights))
+    m_2_props = replace(matrix_2 ./ (matrix_2 * v_ones), NaN => 1/length(vec_sim_weights))
+
+    wt = 1 .- ((((m_1_props .- m_2_props).^2) * v_ones).^(1/2))./w_norm
+
+    return wt
+end
+
+
 ##  get the normalized angle (divided by pi/2) between population categories with weights vec_sim_weights
 function similarity_normalized_angle(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2}, vec_sim_weights::Array{Float64, 1}; replace_nans::Float64 = 0.5)
 
@@ -71,24 +113,6 @@ function similarity_normalized_angle(matrix_1::Array{Int64, 2}, matrix_2::Array{
     return wt
 end
 
-##  get the euclidean distance between categorical proportions
-function similarity_euclidean(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2}, vec_sim_weights::Array{Float64, 1})
-
-    # validate similarity components
-    validate_similarity_components!(matrix_1, matrix_2, vec_sim_weights)
-
-    # build weighted matrices
-    d_w = diagm(vec_sim_weights)
-    v_ones = ones(length(vec_sim_weights))
-    w_norm = sum(d_w)^(1/2)
-
-    m_1_props = replace(matrix_1 ./ (matrix_1 * v_ones), NaN => 1/length(vec_sim_weights))
-    m_2_props = replace(matrix_2 ./ (matrix_2 * v_ones), NaN => 1/length(vec_sim_weights))
-
-    wt = 1 .- ((((m_1_props .- m_2_props).^2) * v_ones).^(1/2))./w_norm
-
-    return wt
-end
 
 ##  get the cosine of the angle between population categories with weights vec_sim_weights
 function similarity_trivial(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2}, vec_sim_weights::Array{Float64, 1}; replace_nans::Float64 = cos(pi/4))
@@ -160,8 +184,8 @@ end
 ##  function to get weights by similarity group
 function get_weights_groups(
     df_sim::DataFrame,
-    similarity_fields::SimilarityFields;
-    fields_key::Array{Symbol, 1} = [geo_dataset.key_geo]
+    similarity_fields::SimilarityFields,
+    fields_key::Array{Symbol, 1}
 )
     # map code prefixs to group
     dict_code_prefix_to_group = get(similarity_fields.attribute_similarity_fields_group_id.field_maps, "field_code_prefix_to_similarity_fields_group_id", nothing)
@@ -263,6 +287,7 @@ function get_weights(
     df_data_by_vertex::DataFrame,
     similarity_function::SimilarityFunction,
     similarity_fields::SimilarityFields,
+    fields_key::Array{Symbol, 1},
     dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}();
     field_edge_key::Symbol = :edge_id,
     field_edge_vi::Symbol = :vertex_i,
@@ -272,7 +297,7 @@ function get_weights(
 )
 
     # get groups and check that the input weight dictionary is well-defined
-    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_similarity, similarity_fields)
+    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_similarity, similarity_fields, fields_key)
     groups = sort(collect(keys(dict_group_to_fields)))
     dict_sim_groups_to_weights = (length(dict_sim_groups_to_weights) == 0) ? Dict(zip(groups, ones(length(groups)))) : dict_sim_groups_to_weights
     check_keys!(dict_sim_groups_to_weights, groups)
@@ -287,6 +312,7 @@ function get_weights(
     fields_by_vertex = [[field_vertex_key]; fields_similarity]
     check_fields!(df_data_by_vertex, fields_by_vertex)
     df_data_by_vertex = select(df_data_by_vertex, fields_by_vertex)
+    df_data_by_vertex = filter(x -> (x[field_vertex_key] !== missing), df_data_by_vertex)
     # verify edges data frame
     df_edges = copy(df_adjmat)
     check_fields!(df_edges, [field_edge_key, field_edge_vi, field_edge_vj])
@@ -319,5 +345,7 @@ function get_weights(
     end
 
     return vec_w
+
+end
 
 end

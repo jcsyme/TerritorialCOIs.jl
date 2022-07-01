@@ -1,6 +1,27 @@
+
+module InferAdjacencies
+
+# load required modules
 using DataFrames
 using Shapefile
+# local modules
+using ShapefileOperations
 
+# export functions and structures
+export adjmat_to_adjdict
+export adjmat_to_partial_adjdict_with_subunits
+export assign_property_from_row_index
+export get_adjacency
+export get_adjacency_nested
+export infer_adjacency_matrix
+export set_bbox
+
+
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
 
 ##  take a sparse adjacency data frame and convert it to a dictionary with keys for each vertice and values returning the set of all vertices it is adjacent to
 function adjmat_to_adjdict(df_adj::DataFrame, field_i::Symbol, field_j::Symbol)
@@ -300,34 +321,6 @@ function set_bbox(tuples::Array{Tuple{Float64,Float64},1})
     return (minimum(dims[1, :]), minimum(dims[2, :]), maximum(dims[1, :]), maximum(dims[2, :]))
 end
 
-##  convert shapefile points to tuple (includes rounding option)
-function shapefile_point_to_tuple(point::Shapefile.Point)
-    return (point.x, point.y)
-end
-function shapefile_point_to_tuple(point::Shapefile.Point, rnd_digits::Int64)
-    return (round(point.x; digits = rnd_digits), round(point.y; digits = rnd_digits))
-end
-
-##  convert Shapefile.Points to tuples
-function shape_to_tuple(shape::Shapefile.Polygon)
-    return shapefile_point_to_tuple.(collect(shape.points))
-end
-
-##  get paths (geometric edges) along polygon vertices
-function tuples_to_path(shape_points::Array{Tuple{Float64, Float64}, 1}, rev::Bool, return_as_set::Bool = true)
-    n = length(shape_points)
-    if rev
-        out = [(shape_points[n - i], shape_points[n - i - 1]) for i in 0:(n - 2)]
-    else
-        out = [(shape_points[i], shape_points[i + 1]) for i in 1:(n - 1)]
-    end
-
-    if return_as_set
-        return Set(out)
-    else
-        return out
-    end
-end
 
 ##  read in the shape file, perform shapefile conversions, get the adjacency, and return a sparse adjacency dataframe
 function infer_adjacency_matrix(
@@ -367,4 +360,6 @@ function infer_adjacency_matrix(
     df_out = assign_property_from_row_index(df_out, table_shp, field_id_vertices, field_id_vertices_out)
 
     return df_out
+end
+
 end

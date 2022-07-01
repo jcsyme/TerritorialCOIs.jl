@@ -1,8 +1,86 @@
+module SupportFunctions
+
+# load required modules
 using DataFrames
 using CSV
 using Random
 using ExcelFiles
 using ExcelReaders
+
+# export functions and structures
+export add_data_frame_fields_from_dict!
+export aggregate_df_columns_from_dict
+export bound_value
+export build_dict
+export build_dict_inverse
+export check_excel_file
+export check_fields!
+export check_file_extension
+export check_keys!
+export check_kwargs
+export check_path
+export check_trailing_num_field
+export check_valid_values!
+export choose_extraction_fields
+export enumerate_non_unique_fields
+export export_sub_file_csv
+export get_crude_percentiles
+export get_excel_as_dict
+export get_excel_sheet_names
+export get_file_extension
+export get_rand_blocks
+export get_table
+export inner_prod_by_row
+export merge_multi_dfs
+export parse_config
+export print_header
+export print_valid_values
+export printnames
+export rand_sample
+export read_csv
+export read_file_to_df_and_write
+export retrieve_remote_file!
+export run_decompress_command
+export sort_row_ids
+export str_replace
+export track_timer_db
+export try_parse_float
+export tuple_mean
+export zip_cols
+
+
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
+
+##  using a dictionary, add fields to a data frame in place
+function add_data_frame_fields_from_dict!(
+    df::DataFrame,
+    dict_field_vals::Dict{Symbol, String};
+    overwrite_fields::Bool = false
+)
+    nms = Symbol.(names(df))
+
+    for key in keys(dict_field_vals)
+        if !(key in nms) | overwrite_fields
+            val = get(dict_field_vals, key, nothing)
+            if isa(val, Vector)
+                # chceck length
+                if length(val) == nrow(df)
+                    df[!, key] = val
+                else
+                    @info("Unable to add key $(key)' to data from in add_index_fields! -- the vector associated with the value does not match the length of the data frame.")
+                end
+            elseif any(isa.((val, ), [Symbol, String, Int64, Float64]))
+                df[!, key] .= val
+            end
+        elseif (key in nms)
+            @info("Field '$(key)' found in dictionary in add_index_fields!. It will not be overwritten. ")
+        end
+    end
+end
 
 
 ##  USE A DICTIONARY TO DEFINE SECONDARY SUM COLUMNS
@@ -243,16 +321,22 @@ end
 
 
 ##  use check_path to return a path if it exists and throw an error otherwise; optional 'create_directory_q' can be used to create a directory
-function check_path(path::String, create_directory_q::Bool)
+function check_path(path::String, create_directory_q::Bool; throw_error_q = false)
     if ispath(path)
         return path
     else
         if create_directory_q & !occursin(".", basename(path))
-            mkdir(path)
-            print("Created directory '$(path)'\n")
-            return path
+            try
+                mkdir(path)
+                @info("Created directory '$(path)'\n")
+                return path
+            catch
+                @error("Creation of directory '$(path)' failed. Check for invalid characters.")
+                return ""
+            end
         else
-            @error ("Path '$(path)' not found.")
+            msg_error = "Path '$(path)' not found."
+            throw_error_q ? error(msg_error) : @error(msg_error)
             return ""
         end
     end
@@ -466,6 +550,45 @@ function get_excel_sheet_names(fp::String)
 end
 
 
+##  calculate crude percentiles
+function get_crude_percentiles(vec::Array{Float64, 1})
+
+    # add an id, sort values in ascending order
+    df_sort = DataFrame(:id => 1:length(vec), :vals => vec)
+    sort!(df_sort, [:vals])
+    df_sort[!, :percentile] = (1:length(vec))/length(vec)
+    sort!(df_sort, [:id])
+
+    return df_sort[:, :percentile]
+end
+##   dispatch to arrays
+function get_crude_percentiles(array::Array{Float64, 2}; axis = 0)
+
+    sz = size(array)
+    array_out = zeros(sz)
+
+    if axis == 0
+        for i in 1:sz[1]
+            array_out[i, :] = get_crude_percentiles(array[i, :])
+        end
+    elseif axis == 1
+        for i in 1:sz[2]
+            array_out[:, i] = get_crude_percentiles(array[:, i])
+        end
+    else
+        @error("Invalid axis specification '$(axis)' in get_crude_percentiles: valid speecifications are 0 and 1.")
+    end
+
+    return array_out
+end
+# integer specification
+function get_crude_percentiles(vec::Array{Int64, 1})
+    return get_crude_percentiles(Float64.(vec))
+end
+function get_crude_percentiles(array::Array{Int64, 2}; kwargs...)
+    return get_crude_percentiles(Float64.(array); kwargs...)
+end
+
 ##  get a file extension
 function get_file_extension(path_in::String)
     ext = split(basename(path_in), ".")[end]
@@ -492,6 +615,14 @@ function get_table(mode::String, fp_csv::String, query::String)
     return df_in
 end
 
+
+##  inner product where each row of an array is a vector
+function inner_prod_by_row(mat_1::Array{Float64, 2}, mat_2::Array{Float64, 2})
+    return sum.(eachrow(mat_1.*mat_2))
+end
+function inner_prod_by_row(mat_1::Array{Int64, 2}, mat_2::Array{Int64, 2})
+    return sum.(eachrow(mat_1.*mat_2))
+end
 
 ##  merge a list of dataframes
 function merge_multi_dfs(
@@ -1015,6 +1146,12 @@ function track_timer_db(checkpoint::Int64, time_0::Float64)
 end
 
 
+##  using a list of tuples, get the mean tuple
+function tuple_mean(vec_tups::Array)
+    return mean.(eachrow(hcat(collect.(vec_tups)...)))
+end
+
+
 ##  use try_parse_float to attempt to parse objects into a float; use multiple dispatch to avoid conditionals
 function try_parse_float(x::String)
     tp = tryparse(Float64, x)
@@ -1103,6 +1240,7 @@ function rand_sample(vec::AbstractArray, n::Int64)
     return vec_out
 end
 
+
 ##  sort row ids
 function sort_row_ids(df_to_sort::DataFrame, fields_id::Array{Symbol, 1})
 
@@ -1118,5 +1256,18 @@ function sort_row_ids(df_to_sort::DataFrame, fields_id::Array{Symbol, 1})
     df_to_sort = hcat(select(df_to_sort, Not(fields_id)), df_sort_ids)
 
     return df_to_sort[:, fields_in]
+
+end
+
+
+##  replace substrings using a dictionary
+function str_replace(str_in::String, dict_repl::Dict{String, String})
+    str_out = str_in
+    for k in keys(dict_repl)
+        str_out = replace(str_out, k => dict_repl[k])
+    end
+
+    return str_out
+end
 
 end

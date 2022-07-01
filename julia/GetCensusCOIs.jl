@@ -1,9 +1,107 @@
 # this package is used to to build the adjacency matrix from a shapefile
-include("infer_adjacency.jl")
+
+
+module GetCensusCOIs
+
+# load required modules
+using DataFrames
+# local modules
+using CensusGeoFunctions
+using DataStructures
+using InferAdjacencies
+using SimilarityFieldObjects
+using SupportFunctions
+
+# export functions and structures
+export build_all_graph_data
+export prepare_sparse_adjmat
+export read_adjmat
+export retrieve_adjacency_matrix
+
+
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
+
+
+##  prepares the sparse adjmat by creating a vertex id and map to vertex names, inferred from edge list
+function prepare_sparse_adjmat(sparse_adjmat::DataFrame, field_i::Symbol, field_j::Symbol, field_w::Symbol)
+
+    # verify fields
+    fields_req = [field_i, field_j, field_w]
+    check_fields!(sparse_adjmat, fields_req)
+
+    # create ids
+    sparse_adjmat = unique(sparse_adjmat)
+    vertices = sort(collect(union(Set(df_adjmat[:, field_i]), Set(df_adjmat[:, field_j]))))
+    n_vertices = length(vertices)
+    vertex_ids = Int64.(0:(n_vertices - 1))
+
+    # convert to id
+    df_vid = DataFrame(:vertex_name => vertices, :vertex_id => vertex_ids)
+    # merge i
+    sparse_adjmat = leftjoin(sparse_adjmat, df_vid, on = field_i => :vertex_name)
+    rename!(sparse_adjmat, :vertex_id => :vertex_i)
+    sparse_adjmat = sparse_adjmat[:, [x for x in names(sparse_adjmat) if Symbol(x) != :vertex_name]]
+    # merge j
+    sparse_adjmat = leftjoin(sparse_adjmat, df_vid, on = field_j => :vertex_name)
+    rename!(sparse_adjmat, :vertex_id => :vertex_j)
+
+    sparse_adjmat = sparse_adjmat[:, [:vertex_i, :vertex_j, field_w]]
+    rename!(sparse_adjmat, field_w => :weight)
+    sort!(sparse_adjmat, [:vertex_i, :vertex_j])
+    sparse_adjmat[:, :edge_id] = Int64.(0:(nrow(sparse_adjmat) - 1))
+    sparse_adjmat[!, :vertex_i] = Int64.(sparse_adjmat[!, :vertex_i])
+    sparse_adjmat[!, :vertex_j] = Int64.(sparse_adjmat[!, :vertex_j])
+    select!(sparse_adjmat, [:edge_id, :vertex_i, :vertex_j, :weight])
+
+    return Dict("vertex_id" => df_vid, "sparse_adjmat" => sparse_adjmat)
+end
+
+
+##  read an adjacency matrix
+function read_adjmat(
+    dir_adjmats::String,
+    census_sgd::CensusStateGeoDataset,
+    attribute_gl::AttributeTable,
+    return_type::String = "DataFrame"
+)
+
+    fp_read = joinpath(dir_adjmats, census_sgd.filename_adjmat)
+
+    if return_type == "FilePath"
+        return fp_read
+    elseif return_type == "DataFrame"
+
+        fp_read = check_path(fp_read, false)
+
+        # read the adjacency matrix, then check fields
+        df_adjmat = read_csv(fp_read, true);
+        field_i = Symbol("$(census_sgd.key_geo)_i")
+        field_j = Symbol("$(census_sgd.key_geo)_j")
+        fields_req = [field_i, field_j]
+        check_fields!(df_adjmat, fields_req)
+
+        # clean geoids
+        strlen_geoid = attribute_gl.field_maps["geo_level_to_fips_code_length"][census_sgd.geo_level]
+        for fld in fields_req
+            df_adjmat[!, fld] = clean_geo_id.(df_adjmat[!, fld], strlen_geoid)
+        end
+
+        return df_adjmat
+    end
+end
 
 
 ##  retrieve_adjacency_matrix checks for an adjacency matrix, and if it is not present, infers it. If necessary, it will download data from the census
-function retrieve_adjacency_matrix(geodata::CensusStateGeoDataset, attribute_gl::AttributeTable, dir_adjmats::String, dir_shp::String)
+function retrieve_adjacency_matrix(
+    geodata::CensusStateGeoDataset,
+    attribute_gl::AttributeTable,
+    dir_adjmats::String,
+    dir_shp::String
+)
 
     # check some paths
     dir_adjmats = check_path(dir_adjmats, false)
@@ -106,44 +204,6 @@ function retrieve_adjacency_matrix(geodata::CensusStateGeoDataset, attribute_gl:
     return df_adjmat
 end
 
-##  function for getting pl94 data
-function get_pl_data(
-    geodata::CensusStateGeoDataset,
-    attribute_gl::AttributeTable,
-    mode::String,
-    dir_csv::String,
-    query::String
-)
-
-    # get the string length for cleaning the fips code
-    strlen = attribute_gl.field_maps["geo_level_to_fips_code_length"][geodata.geo_level]
-
-    if mode == "csv"
-        # check directory for pl csv
-        dir_csv = check_path(dir_csv, false)
-        fp_csv = check_path(joinpath(dir_csv, "pl94_extraction_fields_$(geodata.geo_level).csv"), false)
-    elseif mode == "sql"
-        print("SQL retrieval currently undefined")
-    else
-        error("Invalid mode '$(mode)': 'csv' and 'sql' are valid.")
-    end
-
-    # read output, clean fips, and reduce to state
-    df_pl_data_ext = get_table(mode, fp_csv, query)
-    df_pl_data_ext[!, geodata.key_geo] = clean_geo_id.(df_pl_data_ext[!, geodata.key_geo], strlen)
-    df_pl_data_ext[!, :state] = fips_component_from_fips(df_pl_data_ext[:, geodata.key_geo], "state", attribute_gl)
-    filter!(x -> (x[:state] == geodata.state_fips), df_pl_data_ext)
-    select!(df_pl_data_ext, Not(:state))
-
-    if nrow(df_pl_data_ext) == 0
-        #
-        # temp: can add ability to extract it here
-        #
-        error("No PL-94 state data found for state '$(geodata.state_name)'. ")
-    end
-
-    return df_pl_data_ext
-end
 
 ##  final function to generate data necessary to pass to igraph_leiden
 """
@@ -229,4 +289,6 @@ function build_all_graph_data(
     df_sim = merge_multi_dfs([df_sim; dfs_to_merge], [geo_dataset.key_geo])
 
     return dict_graph, dict_simfield_level, dict_simfield_source, df_sim
+end
+
 end

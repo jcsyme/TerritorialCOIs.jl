@@ -1,61 +1,83 @@
+module CensusGeoFunctions
+
+# load required modules
+using DataFrames
 using ExcelFiles
 using ExcelReaders
-include("support_functions.jl")
-include("data_structures.jl")
+using Shapefile
+# local modules
+using DataStructures
+using SupportFunctions
+using SimilarityFieldObjects
+
+# export functions and structures
+export CensusStateGeoDataset
+export clean_geo_id
+export get_state_geodata!
+export fips_component_from_fips
 
 
 
-##  structure to track similarity fields
-struct SimilarityFields
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
 
-    table_similarity_fields::DataFrame
-    table_similarity_fields_group_id::DataFrame
-    attribute_similarity_fields_group_id::AttributeTable
-    add_new_sum_fields::Bool
-    dict_dataset_to_raw_fields::Dict{Symbol, Array{Symbol, 1}}
-    dict_raw_fields_to_similarity_fields::Dict{Symbol, Symbol}
-    dict_similarity_fields_to_raw_fields::Dict{Symbol, Array{Symbol, 1}}
+###################
+#    FUNCTIONS    #
+###################
 
-    function SimilarityFields(table_similarity_fields::DataFrame, table_similarity_fields_group_id::DataFrame)
+##  get fips subcodes from larger code
+function fips_component_from_fips(fips_str::String, geo_level::String, attribute_gl::AttributeTable)
 
-        ##############################
-        #    CHECK SPECIFICATIONS    #
-        ##############################
+    # check number of characters
+    n = length(fips_str)
 
-        # check fields in table_similarity_fields
-        check_fields!(table_similarity_fields, [:dataset, :field])
-        check_fields!(table_similarity_fields_group_id, [:similarity_fields_group_id, :field_code_prefix, :count_units, :census_level, :weight_range_min, :weight_range_max, :weight_range_nominal])
-        # check for aggregation field definition--if it doesn't exist, create it
-        check_agg = check_fields!(table_similarity_fields, [:field_agg]; throw_error_q = false)
-        table_similarity_fields[!, :field_agg] = !check_agg ? table_similarity_fields[!, :field] : table_similarity_fields[!, :field_agg]
-        add_new_sum_fields = !(table_similarity_fields[!, :field_agg] == table_similarity_fields[!, :field])
-        table_similarity_fields = sort(unique(table_similarity_fields), [:dataset, :field_agg, :field])
-
-        ##########################
-        #    BUILD COMPONENTS    #
-        ##########################
-
-        # attribute table
-        attribute_similarity_fields_group_id = AttributeTable(table_similarity_fields_group_id, :similarity_fields_group_id, Array{Symbol, 1}())
-
-        # build a dictionary of similarity fields by type
-        dict_similarity_fields_to_raw_fields = build_dict(table_similarity_fields[:, [:field_agg, :field]]; type_in = Symbol, type_out = Symbol, force_array_image_q = true)
-        dict_raw_fields_to_similarity_fields = build_dict(table_similarity_fields[:, [:field, :field_agg]]; type_in = Symbol, type_out = Symbol)
-        dict_dataset_to_raw_fields = build_dict(table_similarity_fields[:, [:dataset, :field]]; type_in = Symbol, type_out = Symbol, force_array_image_q = true)
-
-        #
-        return new(
-            table_similarity_fields,
-            table_similarity_fields_group_id,
-            attribute_similarity_fields_group_id,
-            add_new_sum_fields,
-            dict_dataset_to_raw_fields,
-            dict_raw_fields_to_similarity_fields,
-            dict_similarity_fields_to_raw_fields
-        )
+    if !(n in attribute_gl.table[:, :fips_code_length])
+        error("Invalid fips code length '$(n)' in code '$(fips_str)'.")
+    elseif !(lowercase(geo_level) in attribute_gl.table[:, :geo_level])
+        str_valid = join("'".*attribute_gl.table[:, :geo_level].*"'", ", ", ", and ")
+        error("Invalid geo_level '$(geo_level)': valid values include $(str_valid).")
     end
+
+    len_substr = attribute_gl.field_maps["geo_level_to_fips_code_length"][geo_level]
+    substr = (len_substr <= n) ? string(fips_str[1:len_substr]) : error("Invalid geo_level '$(geo_level)': the fips code is not long enough to extract that level")
+
+    return substr
+end
+# multiple dispatch to array
+function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::String, attribute_gl::AttributeTable)
+
+    # check number of characters
+    n = Set(length.(fips_str))
+
+
+    if !issubset(n, attribute_gl.table[:, :fips_code_length])
+        error("Invalid fips code lengths found in array. Check to ensure all are valid.")
+    elseif !(lowercase(geo_level) in attribute_gl.table[:, :geo_level])
+        str_valid = join("'".*attribute_gl.table[:, :geo_level].*"'", ", ", ", and ")
+        error("Invalid geo_level '$(geo_level)': valid values include $(str_valid).")
+    end
+
+    len_substr = attribute_gl.field_maps["geo_level_to_fips_code_length"][geo_level]
+
+    if len_substr <= minimum(n)
+        substrs = string.(SubString.(fips_str, 1, len_substr))
+    else
+        error("Invalid geo_level '$(geo_level)': some fips codes are not long enough to extract that level.")
+    end
+
+    return substrs
 end
 
+##  dispatch to symbol for geo_level
+function fips_component_from_fips(fips_str::String, geo_level::Symbol, attribute_gl::AttributeTable)
+    return fips_component_from_fips(fips_str, String(geo_level), attribute_gl)
+end
+function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::Symbol, attribute_gl::AttributeTable)
+    return fips_component_from_fips(fips_str, String(geo_level), attribute_gl)
+end
 
 
 ##  start with structures
@@ -80,11 +102,13 @@ struct CensusStateGeoDataset
     filename_tigerline_base::String
     get_acs5_headers::Function
     get_fips_component::Function
-    get_lrn_dictionaries::Function
+    get_geo_crosswalk::Function
     get_headers::Function
+    get_lrn_dictionaries::Function
     get_pl94_headers::Function
     get_state_data!::Function
     get_table_info_from_filename::Function
+    get_tl_centroids::Function
     key_geo::Symbol
     key_geo_by_year::Symbol
     key_logical_record::Symbol
@@ -94,6 +118,7 @@ struct CensusStateGeoDataset
     merge_acs_to_shared_level::Function
     read_acs5_geodata::Function
     read_census_data::Function
+    read_tl_shapefile::Function
     state_fips::String
     state_name::String
     url_acs5_summary_file_templates::String
@@ -194,7 +219,7 @@ struct CensusStateGeoDataset
         ##  get a part of a fips code
         function get_fips_component(
             fips_code::String,
-            component::Symbol,
+            component::Symbol;
             return_type::Symbol = :partial_fips
         )
 
@@ -207,6 +232,36 @@ struct CensusStateGeoDataset
                 return nothing
             end
         end
+
+        ##  a default implementation
+        function get_fips_component(fips_code::String; kwargs...)
+            return get_fips_component(fips_code, Symbol(geo_level); kwargs...)
+        end
+
+        # get a geo crosswalk from pl94 data
+        function get_geo_crosswalk(
+            dir_pldata::String
+        )
+            dir_pldata = check_path(dir_pldata, false)
+            # read an empty dataset
+            df_tmp = read_census_data(
+                dir_pldata,
+                Array{Symbol, 1}(),
+                :pl94;
+                return_levels = [:block]
+            );
+            df_tmp = df_tmp[:block]
+
+            # new field
+            for geo_level in [:block_group, :tract]
+                field_new = Symbol(uppercase("$(key_geo)_$(geo_level)"))
+                col_new = get_fips_component.(df_tmp[:, key_geo]; return_type = :full_fips)
+                df_tmp[!, field_new] = col_new
+            end
+
+            return df_tmp
+        end
+
 
         ##  get headers based on dataset
         function get_headers(dir_data::String, census_dataset::Symbol; kwargs...)
@@ -516,6 +571,10 @@ struct CensusStateGeoDataset
         end
 
 
+        ##########################################################
+        #    READ IN ACS OR PL-94 DATA USING read_census_data    #
+        ##########################################################
+
         ##  function to read in pl94 or acs5 data
         """
             Read PL-94 or ACS-5 datasets
@@ -683,7 +742,11 @@ struct CensusStateGeoDataset
             ##  next, merge and aggregate
 
             # join and prepare geo ids
-            df_data = leftjoin(df_data, df_geo; on = Symbol.(intersect(names(df_data), names(df_geo))))
+            if nrow(df_data) > 0
+                df_data = leftjoin(df_data, df_geo; on = Symbol.(intersect(names(df_data), names(df_geo))))
+            else
+                df_data = df_geo
+            end
             filter!(x -> (!(x[key_geo] === missing)), df_data)
             df_data[!, key_geo] = string.(df_data[!, key_geo])
             # clean geo ids and filter on defined ids
@@ -1035,6 +1098,47 @@ struct CensusStateGeoDataset
 
 
 
+        ################################
+        #    FUNCTIONS -- SHAPEFILE    #
+        ################################
+
+        ##  expand to use geodata as input
+        function get_tl_centroids(
+            dir_shp::String;
+            rename_to_geodata_key::Bool = true
+        )
+            # read the table, then calculate centroids
+            table_shp = read_tl_shapefile(dir_shp; rename_to_geodata_key = rename_to_geodata_key)
+            df_out = get_shp_centroids(table_shp, key_geo_by_year)
+
+            # rename key if specified
+            rename_to_geodata_key ? rename!(df_out, Dict(field_geo_key => geodata.key_geo)) : nothing
+
+            return df_out
+        end
+
+
+        ##  read the shapefile associated with the
+        function read_tl_shapefile(
+            dir_shp::String;
+            rename_to_geodata_key::Bool = true
+        )
+            # check the shape path
+            dir_shp = check_path(dir_shp, false)
+
+            # get data if needed
+            dir_shape_level = get_state_data!(:tiger_line, dir_shp)
+            fp_shp = joinpath(dir_shape_level, "$(filename_tigerline_base).shp")
+            fp_shp = check_path(fp_shp, false)
+
+            # read the table, then calculate centroids
+            table_shp = Shapefile.Table(fp_shp)
+
+            return table_shp
+        end
+
+
+
         return new(
             state_abv,
             census_year,
@@ -1055,11 +1159,13 @@ struct CensusStateGeoDataset
             filename_tigerline_base,
             get_acs5_headers,
             get_fips_component,
-            get_lrn_dictionaries,
+            get_geo_crosswalk,
             get_headers,
+            get_lrn_dictionaries,
             get_pl94_headers,
             get_state_data!,
             get_table_info_from_filename,
+            get_tl_centroids,
             key_geo,
             key_geo_by_year,
             key_logical_record,
@@ -1069,6 +1175,7 @@ struct CensusStateGeoDataset
             merge_acs_to_shared_level,
             read_acs5_geodata,
             read_census_data,
+            read_tl_shapefile,
             state_fips,
             state_name,
             url_acs5_summary_file_templates,
@@ -1162,4 +1269,7 @@ function get_state_geodata!(
     fp_return = retrieve_remote_file!(url_geozip, dir_out; overwrite_q = overwrite_q, decompress_q = unzip_q)
 
     return fp_return
+end
+
+
 end

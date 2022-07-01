@@ -1,113 +1,15 @@
 
-## MOVE TO CONFIG
-# delimiter to separate ACS fields that need to be aggregated
-delim_agg_fields = ";;"
-# overwrite data if they exist?
-overwrite_data_q = true
-# overwrite fp_csv_ca_pl_unused if it exists?
-overwrite_unused_fields_q = true
-# use existing dataset in "build restore_existing_database_q" notebook?
-restore_existing_database_q = false
-# state to run
-state = "CA"
-
-
-
-
 #########################
 #    SET DIRECTORIES    #
 #########################
 
-# load support functions
-include("support_functions.jl")
-include("census_geo_functions.jl")
-include("data_structures.jl")
+# load required modules
 
-
-
-###################
-#    FUNCTIONS    #
-###################
-
-##  get fips subcodes from larger code
-function fips_component_from_fips(fips_str::String, geo_level::String, attribute_gl::AttributeTable)
-
-    # check number of characters
-    n = length(fips_str)
-
-    if !(n in attribute_gl.table[:, :fips_code_length])
-        error("Invalid fips code length '$(n)' in code '$(fips_str)'.")
-    elseif !(lowercase(geo_level) in attribute_gl.table[:, :geo_level])
-        str_valid = join("'".*attribute_gl.table[:, :geo_level].*"'", ", ", ", and ")
-        error("Invalid geo_level '$(geo_level)': valid values include $(str_valid).")
-    end
-
-    len_substr = attribute_gl.field_maps["geo_level_to_fips_code_length"][geo_level]
-    substr = (len_substr <= n) ? string(fips_str[1:len_substr]) : error("Invalid geo_level '$(geo_level)': the fips code is not long enough to extract that level")
-
-    return substr
-end
-# multiple dispatch to array
-function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::String, attribute_gl::AttributeTable)
-
-    # check number of characters
-    n = Set(length.(fips_str))
-
-
-    if !issubset(n, attribute_gl.table[:, :fips_code_length])
-        error("Invalid fips code lengths found in array. Check to ensure all are valid.")
-    elseif !(lowercase(geo_level) in attribute_gl.table[:, :geo_level])
-        str_valid = join("'".*attribute_gl.table[:, :geo_level].*"'", ", ", ", and ")
-        error("Invalid geo_level '$(geo_level)': valid values include $(str_valid).")
-    end
-
-    len_substr = attribute_gl.field_maps["geo_level_to_fips_code_length"][geo_level]
-
-    if len_substr <= minimum(n)
-        substrs = string.(SubString.(fips_str, 1, len_substr))
-    else
-        error("Invalid geo_level '$(geo_level)': some fips codes are not long enough to extract that level.")
-    end
-
-    return substrs
-end
-
-##  dispatch to symbol for geo_level
-function fips_component_from_fips(fips_str::String, geo_level::Symbol, attribute_gl::AttributeTable)
-    return fips_component_from_fips(fips_str, String(geo_level), attribute_gl)
-end
-function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::String, attribute_gl::AttributeTable)
-    return fips_component_from_fips(fips_str, String(geo_level), attribute_gl)
-end
-
-
-function read_adjmat(dir_adjmats::String, census_sgd::CensusStateGeoDataset, attribute_gl::AttributeTable, return_type::String = "DataFrame")
-
-    fp_read = joinpath(dir_adjmats, census_sgd.filename_adjmat)
-
-    if return_type == "FilePath"
-        return fp_read
-    elseif return_type == "DataFrame"
-
-        fp_read = check_path(fp_read, false)
-
-        # read the adjacency matrix, then check fields
-        df_adjmat = read_csv(fp_read, true);
-        field_i = Symbol("$(census_sgd.key_geo)_i")
-        field_j = Symbol("$(census_sgd.key_geo)_j")
-        fields_req = [field_i, field_j]
-        check_fields!(df_adjmat, fields_req)
-
-        # clean geoids
-        strlen_geoid = attribute_geo_level.field_maps["geo_level_to_fips_code_length"][census_sgd.geo_level]
-        for fld in fields_req
-            df_adjmat[!, fld] = clean_geo_id.(df_adjmat[!, fld], strlen_geoid)
-        end
-
-        return df_adjmat
-    end
-end
-
+# local modules
+using CensusGeoFunctions
+using DataStructures
+using SupportFunctions
+using iGraphCInterfaces
 
 
 ## high level directory structure
@@ -119,10 +21,13 @@ dir_out_img = check_path(joinpath(dir_out, "img"), true)
 dir_ref = check_path(joinpath(dir_proj, "ref"), false)
 
 
+#################################
+#    CREATE SOME KEY OBJECTS    #
+#################################
+
 ##  get configuration and do some data cleaning on the dictionary
 fp_config_cois = check_path(joinpath(dir_proj, "coi_clustering.config"), false)
 config = Configuration(fp_config_cois, [:coi_geo_level, :similarity_function, :state_abbreviation, :table_retrieval_mode, :year_acs, :year_census])
-
 
 ##  create the CensusStateGeoDataset object; start by retrieving FIPS table from CSV ro from SQL query
 fp_csv_fips_by_state = check_path(joinpath(dir_ref, "fips_by_state.csv"), false)
@@ -141,6 +46,13 @@ geo_dataset = CensusStateGeoDataset(
     config.get("year_census"),
     config.get("coi_geo_level"),
     df_fips_by_state
+)
+
+##  setup the igraph c library
+igraph_c_lib = iGraphCLib(
+    dir_bin,
+    "/usr/local/Cellar/igraph/0.9.5/include/igraph",
+    "/usr/local/lib"
 )
 
 

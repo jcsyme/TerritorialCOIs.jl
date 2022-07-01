@@ -1,4 +1,21 @@
-include("support_functions.jl")
+
+module DataStructures
+
+# load required modules
+using DataFrames
+# local modules
+using SupportFunctions
+
+# export functions and structures
+export AttributeTable
+export Configuration
+
+
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
 
 struct AttributeTable
 
@@ -80,12 +97,18 @@ struct Configuration
         clean_dict_conf!(dict_conf)
 
         # retrive configuration values
-        function get(key::String)
+        function get(key::String; throw_error_q = false)
             if key in keys(dict_conf)
                 return dict_conf[key]
             else
                 valid_opts = print_valid_values(string.(collect(keys(dict_conf))))
-                error("Invalid key $(key). Valid options are $(valid_opts).")
+                str_warn = "Invalid key $(key). Valid options are $(valid_opts)."
+                if throw_error_q
+                    error(str_warn)
+                else
+                    @error(str_warn)
+                    return nothing
+                end
             end
         end
         function get(key::Symbol)
@@ -169,4 +192,6 @@ struct Configuration
             return(-1)
         end
     end
+end
+
 end
