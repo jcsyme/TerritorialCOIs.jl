@@ -297,7 +297,7 @@ function get_weights(
 )
 
     # get groups and check that the input weight dictionary is well-defined
-    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_similarity, similarity_fields, fields_key)
+    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_data_by_vertex, similarity_fields, fields_key)
     groups = sort(collect(keys(dict_group_to_fields)))
     dict_sim_groups_to_weights = (length(dict_sim_groups_to_weights) == 0) ? Dict(zip(groups, ones(length(groups)))) : dict_sim_groups_to_weights
     check_keys!(dict_sim_groups_to_weights, groups)

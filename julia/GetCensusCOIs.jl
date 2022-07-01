@@ -35,7 +35,7 @@ function prepare_sparse_adjmat(sparse_adjmat::DataFrame, field_i::Symbol, field_
 
     # create ids
     sparse_adjmat = unique(sparse_adjmat)
-    vertices = sort(collect(union(Set(df_adjmat[:, field_i]), Set(df_adjmat[:, field_j]))))
+    vertices = sort(collect(union(Set(sparse_adjmat[:, field_i]), Set(sparse_adjmat[:, field_j]))))
     n_vertices = length(vertices)
     vertex_ids = Int64.(0:(n_vertices - 1))
 
@@ -117,30 +117,30 @@ function retrieve_adjacency_matrix(
         fp_shp_to_generate_adjacency = joinpath(dir_shape_level, basename(dir_shape_level)*".shp")
 
         # if block-level needs to be inferred, first infer block-group level
-        if geo_dataset.geo_level == "block"
+        if geodata.geo_level == "block"
 
             @info "\nAdjacency at block level is to be inferred. To save time, we will first determine adjacency at the block group level.\n"
 
             # create block group dataset object
-            geo_dataset_bg = CensusStateGeoDataset(
-                geo_dataset.state_abv,
-                geo_dataset.census_year,
+            geodata_bg = CensusStateGeoDataset(
+                geodata.state_abv,
+                geodata.census_year,
                 "block_group",
-                geo_dataset.df_census_reference
+                geodata.df_census_reference
             )
 
             @info "\nChecking availability of block group dataset... "
             # check for availability of bg dataset
-            fp_csv_adjmat_bg = joinpath(dir_adjmats, geo_dataset_bg.filename_adjmat)
+            fp_csv_adjmat_bg = joinpath(dir_adjmats, geodata_bg.filename_adjmat)
             if !ispath(fp_csv_adjmat_bg)
 
                 # download state bg data and infer the adjacency matrix, then write
 
                 @info "block group dataset '$(fp_csv_adjmat_bg)' not found.\nInferring..."
-                dir_shape_level_bg = geo_dataset_bg.get_state_data!(:tiger_line, dir_shp)#get_state_geodata!(geo_dataset_bg, dir_shp, false, true)
+                dir_shape_level_bg = geodata_bg.get_state_data!(:tiger_line, dir_shp)#get_state_geodata!(geodata_bg, dir_shp, false, true)
                 # START HERE AGAIN
                 fp_shp_to_generate_bg_adjacency = joinpath(dir_shape_level_bg, basename(dir_shape_level_bg)*".shp")
-                df_adjmat_bg = infer_adjacency_matrix(fp_shp_to_generate_bg_adjacency, geo_dataset_bg.key_geo_by_year, geo_dataset_bg.key_geo, 1000)
+                df_adjmat_bg = infer_adjacency_matrix(fp_shp_to_generate_bg_adjacency, geodata_bg.key_geo_by_year, geodata_bg.key_geo, 1000)
                 @info "Done.\nWriting to file..."
                 CSV.write(fp_csv_adjmat_bg, df_adjmat_bg)
                 @info "Done.\n"
@@ -149,7 +149,7 @@ function retrieve_adjacency_matrix(
                 # read existing adjacency matrix
 
                 @info ("block group dataset '$(fp_csv_adjmat_bg)' found. Reading from file...")
-                df_adjmat_bg = read_adjmat(dir_adjmats, geo_dataset_bg, attribute_gl)
+                df_adjmat_bg = read_adjmat(dir_adjmats, geodata_bg, attribute_gl)
                 @info "Done.\n"
             end
 
@@ -285,8 +285,8 @@ function build_all_graph_data(
     )
 
     # add vetex id and check if additional dataframes need to be merged in
-    df_sim = leftjoin(df_sim, dict_graph[dict_graph_vertex_key], on = geo_dataset.key_geo => :vertex_name)
-    df_sim = merge_multi_dfs([df_sim; dfs_to_merge], [geo_dataset.key_geo])
+    df_sim = leftjoin(df_sim, dict_graph[dict_graph_vertex_key], on = geodata.key_geo => :vertex_name)
+    df_sim = merge_multi_dfs([df_sim; dfs_to_merge], [geodata.key_geo])
 
     return dict_graph, dict_simfield_level, dict_simfield_source, df_sim
 end
