@@ -5,8 +5,10 @@ module GetCensusCOIs
 
 # load required modules
 using DataFrames
+using Shapefile
 # local modules
 using CensusGeoFunctions
+using CSV
 using DataStructures
 using InferAdjacencies
 using SimilarityFieldObjects
@@ -19,6 +21,7 @@ export read_adjmat
 export retrieve_adjacency_matrix
 
 
+
 ##########################
 ###                    ###
 ###    BUILD MODULE    ###
@@ -26,8 +29,35 @@ export retrieve_adjacency_matrix
 ##########################
 
 
-##  prepares the sparse adjmat by creating a vertex id and map to vertex names, inferred from edge list
-function prepare_sparse_adjmat(sparse_adjmat::DataFrame, field_i::Symbol, field_j::Symbol, field_w::Symbol)
+"""
+Prepares the sparse adjacency matrix by creating a vertex id and map to vertex names, inferred from edge list. Returns a Graph structure.
+
+# Constructs
+
+```
+prepare_sparse_adjmat(
+    sparse_adjmat::DataFrame,
+    field_i::Symbol,
+    field_j::Symbol,
+    field_w::Symbol
+)
+```
+
+
+# Function Arguments
+
+- `sparse_adjmat`: DataFrame with basic undirected graph
+- `field_i`: field in `sparse_adjmat` containing vertex i for each edge
+- `field_j`: field in `sparse_adjmat` containing vertex j for each edge
+- `field_w`: field in `sparse_adjmat` containing weights
+
+"""
+function prepare_sparse_adjmat(
+    sparse_adjmat::DataFrame,
+    field_i::Symbol,
+    field_j::Symbol,
+    field_w::Symbol
+)
 
     # verify fields
     fields_req = [field_i, field_j, field_w]
@@ -52,12 +82,23 @@ function prepare_sparse_adjmat(sparse_adjmat::DataFrame, field_i::Symbol, field_
     sparse_adjmat = sparse_adjmat[:, [:vertex_i, :vertex_j, field_w]]
     rename!(sparse_adjmat, field_w => :weight)
     sort!(sparse_adjmat, [:vertex_i, :vertex_j])
-    sparse_adjmat[:, :edge_id] = Int64.(0:(nrow(sparse_adjmat) - 1))
+    sparse_adjmat[!, :edge_id] = Int64.(0:(nrow(sparse_adjmat) - 1))
     sparse_adjmat[!, :vertex_i] = Int64.(sparse_adjmat[!, :vertex_i])
     sparse_adjmat[!, :vertex_j] = Int64.(sparse_adjmat[!, :vertex_j])
     select!(sparse_adjmat, [:edge_id, :vertex_i, :vertex_j, :weight])
 
-    return Dict("vertex_id" => df_vid, "sparse_adjmat" => sparse_adjmat)
+    graph_out = Graph(
+        df_vid,
+        sparse_adjmat;
+        field_edge_id = :edge_id,
+        field_edge_weight = :weight,
+        field_vertex_i = :vertex_i,
+        field_vertex_id = :vertex_id,
+        field_vertex_j = :vertex_j,
+        field_vertex_name = :vertex_name
+    )
+
+    return graph_out
 end
 
 
@@ -65,7 +106,6 @@ end
 function read_adjmat(
     dir_adjmats::String,
     census_sgd::CensusStateGeoDataset,
-    attribute_gl::AttributeTable,
     return_type::String = "DataFrame"
 )
 
@@ -85,7 +125,7 @@ function read_adjmat(
         check_fields!(df_adjmat, fields_req)
 
         # clean geoids
-        strlen_geoid = attribute_gl.field_maps["geo_level_to_fips_code_length"][census_sgd.geo_level]
+        strlen_geoid = census_sgd.attribute_table_geo_level.field_maps["geo_level_to_fips_code_length"][census_sgd.geo_level]
         for fld in fields_req
             df_adjmat[!, fld] = clean_geo_id.(df_adjmat[!, fld], strlen_geoid)
         end
@@ -98,7 +138,6 @@ end
 ##  retrieve_adjacency_matrix checks for an adjacency matrix, and if it is not present, infers it. If necessary, it will download data from the census
 function retrieve_adjacency_matrix(
     geodata::CensusStateGeoDataset,
-    attribute_gl::AttributeTable,
     dir_adjmats::String,
     dir_shp::String
 )
@@ -106,7 +145,7 @@ function retrieve_adjacency_matrix(
     # check some paths
     dir_adjmats = check_path(dir_adjmats, false)
     dir_shp = check_path(dir_shp, false)
-    fp_csv_adjmat_out = read_adjmat(dir_adjmats, geodata, attribute_gl, "FilePath")
+    fp_csv_adjmat_out = read_adjmat(dir_adjmats, geodata, "FilePath")
 
     if !ispath(fp_csv_adjmat_out)
 
@@ -126,7 +165,8 @@ function retrieve_adjacency_matrix(
                 geodata.state_abv,
                 geodata.census_year,
                 "block_group",
-                geodata.df_census_reference
+                geodata.df_census_reference,
+                geodata.attribute_table_geo_level
             )
 
             @info "\nChecking availability of block group dataset... "
@@ -149,14 +189,14 @@ function retrieve_adjacency_matrix(
                 # read existing adjacency matrix
 
                 @info ("block group dataset '$(fp_csv_adjmat_bg)' found. Reading from file...")
-                df_adjmat_bg = read_adjmat(dir_adjmats, geodata_bg, attribute_gl)
+                df_adjmat_bg = read_adjmat(dir_adjmats, geodata_bg)
                 @info "Done.\n"
             end
 
             @info "\nInitializing shape table and map of row index to block groups..."
             # read shapefile block table to map block row index (for adj) to cbg
             table_shp_block = Shapefile.Table(fp_shp_to_generate_adjacency)
-            strlen_bg = attribute_gl.field_maps["geo_level_to_fips_code_length"]["block_group"]
+            strlen_bg = geodata.attribute_table_geo_level.field_maps["geo_level_to_fips_code_length"]["block_group"]
 
             field_key_block = Symbol("$(geodata.key_geo)_BLOCK")
             field_key_block_group = Symbol("$(geodata.key_geo)_BLOCK_GROUP")
@@ -198,7 +238,7 @@ function retrieve_adjacency_matrix(
         @info "\n\nAdjmat inferrence complete in $(round((t0_adjmat - t1_adjmat)/60; digits = 2)) minutes.\n"
 
     else
-        df_adjmat = read_adjmat(dir_adjmats, geodata, attribute_gl)
+        df_adjmat = read_adjmat(dir_adjmats, geodata)
     end
 
     return df_adjmat
@@ -207,38 +247,41 @@ end
 
 ##  final function to generate data necessary to pass to igraph_leiden
 """
-    build_all_graph_data(
-        geodata::CensusStateGeoDataset,
-        attribute_gl::AttributeTable,
-        df_adjacency::DataFrame,
-        dict_data_info::Dict{Symbol, Dict{Symbol, Any}}
-    )
+Construct the graph data required for clustering
 
-    Construct the graph data required for clustering
+# Constructs
 
-    - geodata: CensusStateGeoDataset representing the state, census year, and associated information
+```
+build_all_graph_data(
+    geodata::CensusStateGeoDataset,
+    df_adjacency::DataFrame,
+    dict_data_info::Dict{Symbol, Dict{Symbol, Any}}
+)
+```
 
-    - attribute_gl: AttributeTable for GeoLevels
 
-    - df_adjacency: an unweighted sparse adjacency matrix with fields (geodata.key_geo)_i and (geodata.key_geo)_j
+# Function Arguments
 
-    - dict_data_info: dictionary used to define datasets for edge weighting. Keys are Census datasets (e.g., pl94, acs5) and values are dictionaies.
-
-        - Each sub dictionary includes the keys :path and :extraction_fields
-
-        - dict_data_info has structure:
-
-        dict_data_info = Dict(
-            :dataset_1 => Dict(
-                :path => "/PATH_TO_DATADIR",
-                :extraction_fields => [:field_1, ... , :field_n]
-            ),
+- geodata: CensusStateGeoDataset representing the state, census year, and associated information
+- df_adjacency: an unweighted sparse adjacency matrix with fields (geodata.key_geo)_i and (geodata.key_geo)_j
+- dict_data_info: dictionary used to define datasets for edge weighting. Keys are Census datasets (e.g., pl94, acs5) and values are dictionaries.
+    * Each sub dictionary includes the keys :path and :extraction_fields
+    * dict_data_info has the following structure:
+    ```
+    dict_data_info = Dict(
+        :dataset_1 => Dict(
+            :path => "/PATH_TO_DATADIR",
+            :extraction_fields => [:field_1, ... , :field_n]
+        ),
+        :dataset_2 => Dict(
             ...
         )
+        ...
+    )
+    ```
 """
 function build_all_graph_data(
     geodata::CensusStateGeoDataset,
-    attribute_gl::AttributeTable,
     df_adjacency::DataFrame,
     dict_dirs::Dict{Symbol, String},
     similarity_fields::SimilarityFields,
@@ -250,7 +293,7 @@ function build_all_graph_data(
     field_key_i = Symbol("$(geodata.key_geo)_i")
     field_key_j = Symbol("$(geodata.key_geo)_j")
     check_fields!(df_adjacency, [field_key_i, field_key_j])
-    strlen = attribute_gl.field_maps["geo_level_to_fips_code_length"][geodata.geo_level]
+    strlen = geodata.attribute_table_geo_level.field_maps["geo_level_to_fips_code_length"][geodata.geo_level]
 
     # check the data info dictinoary
     datasets = collect(keys(dict_dirs))
@@ -262,7 +305,6 @@ function build_all_graph_data(
     end
     # update
     datasets = collect(keys(dict_dirs))
-
     if length(datasets) == 0
         @error "No valid datasets were entered in build_all_graph_data. Returning nothing."
         return nothing
@@ -270,25 +312,24 @@ function build_all_graph_data(
 
     # add dummy weight and generate graph dictionary
     df_adjacency[:, :weight] = ones(nrow(df_adjacency))
-    dict_graph = prepare_sparse_adjmat(df_adjacency, field_key_i, field_key_j, :weight);
+    graph_out = prepare_sparse_adjmat(df_adjacency, field_key_i, field_key_j, :weight);
 
     # using the graph data, initialize
-    df_sim = copy(dict_graph[dict_graph_vertex_key])
+    df_sim = copy(graph_out.vertices)
     df_sim[!, geodata.key_geo] = clean_geo_id.(df_sim[:, :vertex_name], strlen)
     select!(df_sim, Not(:vertex_name))
 
     ##  get component data sets
     dict_simfield_level, dict_simfield_source, df_sim = geodata.build_grouped_census_data(
         dict_dirs,
-        similarity_fields,
-        attribute_gl
+        similarity_fields
     )
 
     # add vetex id and check if additional dataframes need to be merged in
-    df_sim = leftjoin(df_sim, dict_graph[dict_graph_vertex_key], on = geodata.key_geo => :vertex_name)
+    df_sim = leftjoin(df_sim, graph_out.vertices, on = geodata.key_geo => :vertex_name)
     df_sim = merge_multi_dfs([df_sim; dfs_to_merge], [geodata.key_geo])
 
-    return dict_graph, dict_simfield_level, dict_simfield_source, df_sim
+    return graph_out, dict_simfield_level, dict_simfield_source, df_sim
 end
 
 end

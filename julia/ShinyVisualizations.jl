@@ -6,6 +6,7 @@ module ShinyVisualizations
 
 # load required modules
 using DataFrames
+using Dates
 using CSV
 # local modules
 using CensusGeoFunctions
@@ -20,7 +21,8 @@ export build_tool_attribute_edgexw
 export build_tool_attribute_node
 export build_tool_attribute_population
 export build_tool_attribute_sample
-export format_coi_generation_id_as_directory
+export format_session_key_as_directory
+export generate_session_key
 export ShinyVizualizationData1
 
 
@@ -29,6 +31,9 @@ export ShinyVizualizationData1
 ###    BUILD MODULE    ###
 ###                    ###
 ##########################
+
+##  set the session key, used in files
+session_key = "coi_generation_id"
 
 ##  aggregate population data
 function build_community_aggregate_population_data(
@@ -214,17 +219,19 @@ function build_tool_attribute_population(
     field_cs_id::Symbol = :cs_id,
     field_key_geo::Union{Symbol, Nothing} = nothing,
     field_template_prepend_comm_prop::String = "community_proportions",
-    field_template_prepend_intra_cs_percentile::String = "intra_cs_percentile"
+    field_template_prepend_intra_cs_percentile::String = "intra_cs_percentile",
+    field_template_prepend_pop::String = "population"
 )
     # initializations
     field_key_geo = isa(field_key_geo, Nothing) ? geodata.key_geo : field_key_geo
     check_fields!(df_population_data, [field_key_geo])
     check_fields!(df_attribute_node, [field_key_geo])
 
-    # data fields included included
+    # data fields included
     fields_dat = Symbol.(sort(collect(Set(sim_fields.table_similarity_fields[:, :field_agg]))))
-    fields_percs = Symbol.(("$(field_template_prepend_intra_cs_percentile)_").*string.(fields_dat))
-    fields_props = Symbol.(("$(field_template_prepend_comm_prop)_").*string.(fields_dat))
+    fields_pops = Symbol.(("$(field_template_prepend_pop)-").*string.(fields_dat))
+    fields_percs = Symbol.(("$(field_template_prepend_intra_cs_percentile)-").*string.(fields_dat))
+    fields_props = Symbol.(("$(field_template_prepend_comm_prop)-").*string.(fields_dat))
 
     ##  GET AGGREGATE POPULATIONS
 
@@ -276,7 +283,9 @@ function build_tool_attribute_population(
         @error("No total population field was found in the node attribute data frame. Check the source table for similarity fields and ensure that there is a field spcified as $(similarity_fields.field_pop_total_flag)")
     end
 
-    select!(df_out, [[field_comm_id, field_cs_id]; sort(fields_dat); sort(fields_props); sort(fields_percs)])
+    df_out = filter(x -> (x[field_comm_id] !== missing), df_out)
+    rename!(df_out, Dict(zip(fields_dat, fields_pops)))
+    select!(df_out, [[field_comm_id, field_cs_id]; sort(fields_pops); sort(fields_props); sort(fields_percs)])
 
     return df_out
 
@@ -302,17 +311,23 @@ end
 
 
 ##  convert the coi generation id to a valid directory
-function format_coi_generation_id_as_directory(cg_id::String)
+function format_session_key_as_directory(skey::String)
 
     # replacement rules
     dict_repl = Dict{String, String}(":" => "_", "." => "_")
 
-    dirname_out = str_replace(cg_id, dict_repl)
+    dirname_out = str_replace(skey, dict_repl)
     dirname_out = "DATA_$(dirname_out)"
 
     return dirname_out
 end
 
+
+##  generate a COI generation id to use
+function generate_session_key(key::String = session_key)
+    prepend = replace(key, "_id" => "")
+    return  "$(prepend)_$(now())"
+end
 
 ##
 struct ShinyVizualizationData1
@@ -333,7 +348,7 @@ struct ShinyVizualizationData1
 
         # setup directory structure for creatable paths
         dir_tool_ref_state = check_path(joinpath(dir_tool_ref, geo_dataset.state_abv), true)
-        dir_tool_ref_state_cgid = check_path(joinpath(dir_tool_ref_state, format_coi_generation_id_as_directory(coi_generation_id)), true)
+        dir_tool_ref_state_cgid = check_path(joinpath(dir_tool_ref_state, format_session_key_as_directory(coi_generation_id)), true)
         dir_tool_ref_state_shp = check_path(joinpath(dir_tool_ref_state, "shp"), true)
         dir_tool_ref_state_cgid_shp = check_path(joinpath(dir_tool_ref_state_cgid, "shp"), true)
 

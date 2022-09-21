@@ -11,6 +11,7 @@ using SupportFunctions
 # export functions and structures
 export format_sparse_adjmat_for_c
 export igraph_leiden!
+export igraph_leiden
 export iGraphCLib
 
 
@@ -20,12 +21,39 @@ export iGraphCLib
 ###                    ###
 ##########################
 
-##  re-format the adjacency matrix & weights for c interaction + initialize membership vector
+##
+"""
+Reformat a weighted graph adjacency matrix & weights for c interaction + initialize membership vector
+
+# Constructs
+
+# Function Arguments
+
+- `graph`: Graph object that includes vertices and edges
+- `vec_weights`: Optional vector of weights to format;
+    * If `nothing` (default), uses weights contained in `graph.get_edge_weights()`
+    * Otherwise, weights are validated using `graph.validate_edge_weights()`
+
+"""
 function format_sparse_adjmat_for_c(
-        dict_graph::Dict{String, DataFrame},
-        key_vid::String = "vertex_id",
-        key_sparse_adjmat::String = "sparse_adjmat"
-    )
+    graph::Graph,
+    vec_weights::Union{Vector{Float64}, Vector{Int64}, Nothing} = nothing
+)
+
+    # set up inputs for c
+    vec_c_wgt = isa(vec_weights, Nothing) ? graph.get_edge_weights() : graph.validate_edge_weights(vec_weights)
+    vec_c_adj = Float64.(vcat(transpose(hcat(graph.edges[:, graph.field_vertex_i], graph.edges[:, graph.field_vertex_j]))...));
+    vec_c_mem = Float64.(graph.vertices[:, graph.field_vertex_id])
+
+    return Dict(:adj => vec_c_adj, :mem => vec_c_mem, :wgt => vec_c_wgt)
+end
+
+"""
+function format_sparse_adjmat_for_c(
+    dict_graph::Dict{String, DataFrame},
+    key_vid::String = "vertex_id",
+    key_sparse_adjmat::String = "sparse_adjmat"
+)
 
     field_i = :vertex_i
     field_j = :vertex_j
@@ -52,6 +80,7 @@ function format_sparse_adjmat_for_c(
 
     return Dict("adj" => vec_c_adj, "mem" => vec_c_mem, "wgt" => vec_c_wgt)
 end
+"""
 
 
 ##  create a c library structure
@@ -155,36 +184,55 @@ end
 
 
 
-##  use igraph_leiden to modify the membership vector 'v_member' using c pointers
 """
-    igraph_leiden!(
-        v_edges::Array{Float64, 1},
-        v_weights::Array{Float64, 1},
-        v_member::Array{Float64, 1},
-        resolution_parameter::Float64,
-        beta::Float64,
-        n_iterations::Int64,
-        max_iterations::Int64,
-        igraph_c_lib::iGraphCLib
-    )
+Use the igraph C library to run the Leiden community detection algorithm (undirected). Modifies the membership vector 'v_member' using C pointers.
 
-    Use the igraph C library to run the Leiden community detection algorithm (undirected)
+# Constructs
 
-    - v_edges: Float64 vector of of edges by vertex pairs (length 2n, where n = number of edges). (e_11, e_12, e_21, e_22, .... ,  e_n1, e_n2) where e_ij is part j of edge i
+**NOTE**:`igraph_leiden!` operates on an existing membership vector `v_member`, while `igraph_leiden` returns a membership vector derived from graph `graph`.
 
-    - v_weights: Float64 vector of weights for edges. length = n
+```
+igraph_leiden!(
+    v_edges::Array{Float64, 1},
+    v_weights::Array{Float64, 1},
+    v_member::Array{Float64, 1},
+    resolution_parameter::Float64,
+    beta::Float64,
+    igraph_c_lib::iGraphCLib;
+    n_iterations::Int64 = -1
+    max_iterations::Int64 = 20
+)
+```
 
-    - v_member: Float64 vector of membership. Default is 0:(n - 1). This vector is modified in place by the igraph algorithm.
+```
+igraph_leiden(
+    graph::Graph,
+    resolution_parameter::Float64,
+    beta::Float64,
+    igraph_c_lib::iGraphCLib;
+    v_weights::Union{Array{Float64, 1}, Nothing} = nothing
+    kwargs...
+)
+```
 
-    - resolution_parameter: Float64 resolution parameter (< 1). Lower resolution means fewer, larger communities.
+# Function Arguments
 
-    - beta: Float64 randomness parameter. Suggested default is 0.01 (Traag et al. 2019)
+- `v_edges`: Float64 vector of of edges by vertex pairs (length 2n, where n = number of edges). (e_11, e_12, e_21, e_22, .... ,  e_n1, e_n2) where e_ij is part j of edge i
+- `v_weights`: Float64 vector of weights for edges. length = n
+- `v_member`: Float64 vector of membership. Default is 0:(n - 1). This vector is modified in place by the igraph algorithm.
+- `resolution_parameter`: Float64 resolution parameter (< 1). Lower resolution means fewer, larger communities.
+- `beta`: Float64 randomness parameter. Suggested default is 0.01 (Traag et al. 2019)
+- `igraph_c_lib`: `iGraphCLib` C library object, which contains location of igraph library containing the Leiden algorithm.
 
-    - n_iterations: Int64 number of iterations to run. -1 indicates to run until convergence or a maximum numbr of iterations is hit.
 
-    - max_iterations: Int64 maximum number of iterations.
+# Keyword Arguments
 
-    - igraph_c_lib: iGraphCLib C library object, which contains location of igraph library containing the Leiden algorithm.
+- `max_iterations`: Maximum number of iterations of allow. Default is 20.
+- `n_iterations`: Number of iterations to run
+    * -1 indicates to run until convergence or a maximum number of iterations is hit
+    * Bounded by `max_iterations`
+- `kwargs...`: Passed to `igraph_leiden!`
+
 """
 function igraph_leiden!(
     v_edges::Array{Float64, 1},
@@ -192,9 +240,9 @@ function igraph_leiden!(
     v_member::Array{Float64, 1},
     resolution_parameter::Float64,
     beta::Float64,
-    n_iterations::Int64,
-    max_iterations::Int64,
-    igraph_c_lib::iGraphCLib
+    igraph_c_lib::iGraphCLib;
+    n_iterations::Int64 = -1,
+    max_iterations::Int64 = 20
 )
 
     # open the library and create a symbolic function link
@@ -214,6 +262,82 @@ function igraph_leiden!(
 
     # close the open library
     Libdl.dlclose(lib_comm)
+end
+
+
+"""
+Use the igraph C library to run the Leiden community detection algorithm (undirected)
+
+# Constructs
+
+```
+igraph_leiden!(
+    v_edges::Array{Float64, 1},
+    v_weights::Array{Float64, 1},
+    v_member::Array{Float64, 1},
+    resolution_parameter::Float64,
+    beta::Float64,
+    igraph_c_lib::iGraphCLib;
+    n_iterations::Int64 = -1
+    max_iterations::Int64 = 20
+)
+```
+
+```
+igraph_leiden(
+    graph::Graph,
+    resolution_parameter::Float64,
+    beta::Float64,
+    igraph_c_lib::iGraphCLib;
+    vec_weights::Union{Array{Float64, 1}, Nothing} = nothing,
+    kwargs...
+)
+```
+
+# Function Arguments
+
+- `graph`: `Graph` object used to set `v_edges`, `v_weights`, and `v_member` in `igraph_leiden!`
+- `resolution_parameter`: Float64 resolution parameter (< 1). Lower resolution means fewer, larger communities.
+- `beta`: Float64 randomness parameter. Suggested default is 0.01 (Traag et al. 2019)
+- `igraph_c_lib`: `iGraphCLib` C library object, which contains location of igraph library containing the Leiden algorithm.
+
+
+# Keyword Arguments
+
+- `vec_weights`: vector
+    * If `nothing`, uses default edge weights derived from `graph.get_edge_weights()`
+
+**NOTE**: The following keyword arguments are passed to `igraph_leiden!` via `kwargs...`
+
+- `max_iterations`: Maximum number of iterations of allow. Default is 20.
+- `n_iterations`: Number of iterations to run
+    * -1 indicates to run until convergence or a maximum number of iterations is hit
+    * Bounded by `max_iterations`
+
+"""
+function igraph_leiden(
+    graph::Graph,
+    resolution_parameter::Float64,
+    beta::Float64,
+    igraph_c_lib::iGraphCLib;
+    vec_weights::Union{Array{Float64, 1}, Nothing} = nothing,
+    kwargs...
+)
+    dict_c_inputs = format_sparse_adjmat_for_c(graph, vec_weights)
+
+    mem = copy(dict_c_inputs[:mem])
+
+    igraph_leiden!(
+        dict_c_inputs[:adj],
+        dict_c_inputs[:wgt],
+        mem,
+        resolution_parameter,
+        beta,
+        igraph_c_lib;
+        kwargs...
+    )
+
+    return Int64.(mem)
 end
 
 end

@@ -72,8 +72,8 @@ function get_shp_centroids(
     centroids = hcat(tuple_mean.(point_tuples)...)
     df_out = DataFrame(
         field_geo_key => vec,
-        :centroid_x => centroids[2, :],
-        :centroid_y => centroids[1, :]
+        :centroid_x => centroids[1, :],
+        :centroid_y => centroids[2, :]
     )
 
     return df_out

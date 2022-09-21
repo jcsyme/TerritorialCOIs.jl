@@ -7,15 +7,15 @@ using ExcelReaders
 using Shapefile
 # local modules
 using DataStructures
-using SupportFunctions
+using ShapefileOperations
 using SimilarityFieldObjects
+using SupportFunctions
 
 # export functions and structures
 export CensusStateGeoDataset
 export clean_geo_id
 export get_state_geodata!
 export fips_component_from_fips
-
 
 
 ##########################
@@ -29,7 +29,11 @@ export fips_component_from_fips
 ###################
 
 ##  get fips subcodes from larger code
-function fips_component_from_fips(fips_str::String, geo_level::String, attribute_gl::AttributeTable)
+function fips_component_from_fips(
+    fips_str::String,
+    geo_level::String,
+    attribute_gl::AttributeTable
+)
 
     # check number of characters
     n = length(fips_str)
@@ -47,7 +51,11 @@ function fips_component_from_fips(fips_str::String, geo_level::String, attribute
     return substr
 end
 # multiple dispatch to array
-function fips_component_from_fips(fips_str::Array{String, 1}, geo_level::String, attribute_gl::AttributeTable)
+function fips_component_from_fips(
+    fips_str::Array{String, 1},
+    geo_level::String,
+    attribute_gl::AttributeTable
+)
 
     # check number of characters
     n = Set(length.(fips_str))
@@ -87,6 +95,7 @@ struct CensusStateGeoDataset
     census_year::Int64
     geo_level::String
     df_census_reference::DataFrame
+    attribute_table_geo_level::Union{AttributeTable, Nothing}
     build_grouped_census_data::Function
     clean_geoids_with_summary_levels::Function
     dict_fips_components::Dict{Symbol, Array{Int64, 1}}
@@ -106,6 +115,7 @@ struct CensusStateGeoDataset
     get_headers::Function
     get_lrn_dictionaries::Function
     get_pl94_headers::Function
+    get_pl94_table_number_from_filename::Function
     get_state_data!::Function
     get_table_info_from_filename::Function
     get_tl_centroids::Function
@@ -127,9 +137,19 @@ struct CensusStateGeoDataset
     url_pl94_zip::String
     url_tigerline_zip::String
 
-    function CensusStateGeoDataset(state_abv::String, census_year::Int64, geo_level::String, df_census_reference::DataFrame)
+    function CensusStateGeoDataset(
+        state_abv::String,
+        census_year::Int64,
+        geo_level::String,
+        df_census_reference::DataFrame,
+        attribute_table_geo_level::Union{AttributeTable, Nothing}
+    )
         # retrieve data to validate the dataset and set field names
-        dict_geo_repl = Dict{String, String}("block" => "tabblock", "tract" => "tract", "block_group" => "bg")
+        dict_geo_repl = Dict{String, String}(
+            "block" => "tabblock",
+            "tract" => "tract",
+            "block_group" => "bg"
+        )
 
         field_abv = :STUSAB
         field_name = :STATE_NAME
@@ -471,8 +491,8 @@ struct CensusStateGeoDataset
             set_fips_lengths = Set(maximum.(get.((dict_fips_components, ), keep_levels, 0)))
             set_fips_sumlevels = Set(get.((dict_fips_summary_level_codes, ), keep_levels, "000"))
 
-            # split, then check length and summary level
-            array_geoids_split = permutedims(hcat(split.(vec_ids, code_split)...))
+            # split, then check length and summary level -  set limit = 2 to split first from left (there are some codes with the splitter showing later on)
+            array_geoids_split = permutedims(hcat(split.(vec_ids, code_split, limit = 2)...))
             vec_sumlevs = string.(array_geoids_split[:, 1])
             vec_geoids = string.(array_geoids_split[:, 2])
 
@@ -569,6 +589,43 @@ struct CensusStateGeoDataset
 
             return tuple_out
         end
+
+
+        ##  function to get the table number from a file name -- assume fixed with
+        function get_pl94_table_number_from_filename(
+            state_abv::String,
+            census_year::Int64,
+            fn::String;
+            string_width = 14
+        )
+
+            table_num = tryparse(Int64, SubString(fn, 3, 7))
+            state_sub = string(SubString(fn, 1, 2))
+            cenyr_sub = string(SubString(fn, 8, 11))
+
+            if isa(
+                table_num, Int64
+            ) & (
+                length(fn) == string_width
+            ) & (
+                lowercase(state_abv) == state_sub
+            ) & (
+                cenyr_sub == string(census_year)
+            )
+                return table_num
+            else
+                return -1
+            end
+        end
+        # some dispatches
+        function get_pl94_table_number_from_filename(
+            geodataset::CensusStateGeoDataset,
+            fn::String;
+            kwargs...
+        )
+            return get_pl94_table_number_from_filename(geodataset.state_abv, geodataset.census_year, fn; kwargs...)
+        end
+
 
 
         ##########################################################
@@ -781,8 +838,7 @@ struct CensusStateGeoDataset
         ##
         function build_grouped_census_data(
             dict_dirs::Dict{Symbol, String},
-            similarity_fields::SimilarityFields,
-            attribute_gl::AttributeTable;
+            similarity_fields::SimilarityFields;
             return_level::Symbol = Symbol(geo_level),
             aggregate_fields_from_sim_fields::Bool = true,
             kwargs...
@@ -814,8 +870,7 @@ struct CensusStateGeoDataset
                 df_out = merge_acs_pl94_to_shared_df(
                     dict_datasets[:acs5],
                     dict_datasets[:pl94],
-                    return_level,
-                    attribute_gl
+                    return_level
                 )
             elseif (length(datasets) == 1)
                 # get the output data frame
@@ -823,7 +878,7 @@ struct CensusStateGeoDataset
                 df_out = dict_datasets[ds]
                 if ds == :acs5
                     dict_kwargs = check_kwargs(merge_acs_to_shared_level; kwargs...)
-                    dict_field_to_level, df_out = merge_acs_to_shared_level(df_out, return_level, attribute_gl; dict_kwargs...)
+                    dict_field_to_level, df_out = merge_acs_to_shared_level(df_out, return_level; dict_kwargs...)
                 else
                     return_level_cur = collect(keys(df_out))[1]
                     df_out = df_out[return_level_cur]
@@ -891,11 +946,8 @@ struct CensusStateGeoDataset
             get_state_data!(census_data::Symbol, dir_out::String, overwrite_q::Bool = false, unzip_q::Bool = true)
 
             - census_data: dataset to get state-level data for
-
             - dir_out: directory to store downloaded zips and file
-
             - overwrite_q: (default = false) overwrite existing data if it is found?
-
             - unzip_q: (default = true) unzip compressed files?
 
         """
@@ -939,7 +991,6 @@ struct CensusStateGeoDataset
         #  merge the acs output dictionary to the block_group level by either allocation or tract-level totals
         function merge_acs_data_to_block_group(
             dict_data_acs::Dict{Symbol,DataFrame},
-            attribute_gl::AttributeTable;
             drop_zero_fields::Bool = false
         )
 
@@ -996,7 +1047,7 @@ struct CensusStateGeoDataset
                 # initialize output and join
                 df_out = copy(dict_data_acs[:block_group][:, [[key_geo]; fields_bg]])
                 field_merge_tract = Symbol("$(key_geo)_TRACT")
-                df_out[!, field_merge_tract] = fips_component_from_fips.(df_out[!, key_geo], "tract", (attribute_gl, ))
+                df_out[!, field_merge_tract] = fips_component_from_fips.(df_out[!, key_geo], "tract", (attribute_table_geo_level, ))
                 df_out = leftjoin(df_out, dict_data_acs[:tract][:, [[key_geo]; fields_tract]], on = (field_merge_tract => key_geo))
                 # drop geoid tract
                 select!(df_out, Not([field_merge_tract]))
@@ -1013,8 +1064,7 @@ struct CensusStateGeoDataset
         function merge_acs_pl94_to_shared_df(
             dict_data_acs::Dict{Symbol,DataFrame},
             dict_data_pl94::Dict{Symbol,DataFrame},
-            level::Symbol,
-            attribute_gl::AttributeTable;
+            level::Symbol;
             kwargs...
         )
 
@@ -1042,7 +1092,7 @@ struct CensusStateGeoDataset
             dict_field_to_level = Dict(zip(Symbol.(names(df_pl)), [level for x in 1:ncol(df_pl)]))
             pop!(dict_field_to_level, key_geo)
             # get acs data and merge field to level dictionary
-            dict_field_to_level_acs, df_acs = merge_acs_to_shared_level(dict_data_acs, level_acs, attribute_gl; kwargs...)
+            dict_field_to_level_acs, df_acs = merge_acs_to_shared_level(dict_data_acs, level_acs; kwargs...)
             dict_field_to_level = merge(dict_field_to_level, dict_field_to_level_acs)
 
             fields_shared = Symbol.(collect(intersect(Set(names(df_pl)), Set(names(df_acs)))))
@@ -1055,7 +1105,7 @@ struct CensusStateGeoDataset
             if merge_acs_keys_q
                 # prepare pl94 for merge
                 field_merge_temp = Symbol("$(field_geo)_MERGE")
-                df_pl[!, field_merge_temp] = fips_component_from_fips.(df_pl[!, field_geo], level_acs, (attribute_gl, ))
+                df_pl[!, field_merge_temp] = fips_component_from_fips.(df_pl[!, field_geo], level_acs, (attribute_table_geo_level, ))
                 # dictionary of field sources
                 fields_pl = setdiff(Symbol.(names(df_pl)), [field_geo])
                 fields_acs = setdiff(Symbol.(names(df_acs)), [field_geo])
@@ -1079,8 +1129,7 @@ struct CensusStateGeoDataset
         ##  merge acs to a shared level
         function merge_acs_to_shared_level(
             dict_data_acs::Dict{Symbol,DataFrame},
-            level::Symbol,
-            attribute_gl::AttributeTable;
+            level::Symbol;
             kwargs...
         )
             # check that the level
@@ -1092,7 +1141,7 @@ struct CensusStateGeoDataset
                 pop!(dict_field_to_level, key_geo)
                 return dict_field_to_level, dict_data_acs[level]
             elseif level == :block_group
-                return merge_acs_data_to_block_group(dict_data_acs, attribute_gl; kwargs...)
+                return merge_acs_data_to_block_group(dict_data_acs; kwargs...)
             end
         end
 
@@ -1105,14 +1154,15 @@ struct CensusStateGeoDataset
         ##  expand to use geodata as input
         function get_tl_centroids(
             dir_shp::String;
-            rename_to_geodata_key::Bool = true
+            rename_to_geodata_key::Bool = true,
+            field_geo_key::Symbol = key_geo_by_year
         )
             # read the table, then calculate centroids
             table_shp = read_tl_shapefile(dir_shp; rename_to_geodata_key = rename_to_geodata_key)
             df_out = get_shp_centroids(table_shp, key_geo_by_year)
 
             # rename key if specified
-            rename_to_geodata_key ? rename!(df_out, Dict(field_geo_key => geodata.key_geo)) : nothing
+            rename_to_geodata_key ? rename!(df_out, Dict(field_geo_key => key_geo)) : nothing
 
             return df_out
         end
@@ -1144,6 +1194,7 @@ struct CensusStateGeoDataset
             census_year,
             geo_level,
             df_census_reference,
+            attribute_table_geo_level,
             build_grouped_census_data,
             clean_geoids_with_summary_levels,
             dict_fips_components,
@@ -1163,6 +1214,7 @@ struct CensusStateGeoDataset
             get_headers,
             get_lrn_dictionaries,
             get_pl94_headers,
+            get_pl94_table_number_from_filename,
             get_state_data!,
             get_table_info_from_filename,
             get_tl_centroids,
@@ -1192,40 +1244,7 @@ struct CensusStateGeoDataset
     #####################################
 
 
-    ##  function to get the table number from a file name -- assume fixed with
-    function get_pl94_table_number_from_filename(
-        state_abv::String,
-        census_year::Int64,
-        fn::String;
-        string_width = 14
-    )
 
-        table_num = tryparse(Int64, SubString(fn, 3, 7))
-        state_sub = string(SubString(fn, 1, 2))
-        cenyr_sub = string(SubString(fn, 8, 11))
-
-        if isa(
-            table_num, Int64
-        ) & (
-            length(fn) == string_width
-        ) & (
-            lowercase(state_abv) == state_sub
-        ) & (
-            cenyr_sub == string(census_year)
-        )
-            return table_num
-        else
-            return -1
-        end
-    end
-    # some dispatches
-    function get_pl94_table_number_from_filename(
-        geodataset::CensusStateGeoDataset,
-        fn::String;
-        kwargs...
-    )
-        return get_pl94_table_number_from_filename(geodataset.state_abv, geodataset.census_year, fn; kwargs...)
-    end
 
 end
 

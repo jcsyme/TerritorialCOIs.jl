@@ -21,7 +21,7 @@ dir_data = os.path.join(os.path.dirname(dir_proj), "Data")
 ##  GET INITIALIZATION FILE INFO AS DICTIONARY
 
 dict_init = supfunc.ini_to_dict([os.path.join(dir_python, "initialize_census_work.ini")])
-
+"""
 
 ##  ADDITIONAL DIRECTORIES
 
@@ -68,10 +68,11 @@ def fnfunc_acs_fvyr_sf_table(seq_id):
 
 ##  GET FILENAME OF SHAPEFILE USED TO GENERTE ADJACENCY MATRIX
 
-list_das_files = os.listdir(dir_adjacency_shapefile)
+
+list_das_files = os.listdir(dir_adjacency_shapefile) if os.path.exists(dir_adjacency_shapefile) else []
 #get shapefile
 fn_adjacency_shapefile = [x for x in list_das_files if (".shp" in x) and (".iso" not in x) and (".xml" not in x)]
-fn_adjacency_shapefile = fn_adjacency_shapefile[0]
+fn_adjacency_shapefile = fn_adjacency_shapefile[0] if len(fn_adjacency_shapefile > 0) else ""
 print(dir_acs_sf_templates)
 
 ##  GET ALL AVAILABLE SEQUENCES FROM ACS 5-YEAR SUMMARY
@@ -138,3 +139,4 @@ save_census_data_binary_q = (str(dict_init["save_census_data_binary_q"]).lower()
 #for loading census data binary, check for existence of binary and that it's not being saved
 if os.path.exists(fp_pickle_census_data) and not save_census_data_binary_q:
 	load_census_data_binary_q = (str(dict_init["load_census_data_binary_q"]).lower() == "true")
+"""

@@ -2,8 +2,10 @@ module SimilarityFunctions
 
 # load required modules
 using DataFrames
+using LinearAlgebra
 # local modules
 using SimilarityFieldObjects
+using SupportFunctions
 
 # export functions and structures
 export get_weights
@@ -101,9 +103,9 @@ function similarity_normalized_angle(matrix_1::Array{Int64, 2}, matrix_2::Array{
     mw_1 = matrix_1 * d_w
     mw_2 = matrix_2 * d_w
 
-    v_norm_i = inner_prod(mw_1, mw_1).^(1/2)
-    v_norm_j = inner_prod(mw_2, mw_2).^(1/2)
-    v_dot_ij = inner_prod(mw_1, mw_2);
+    v_norm_i = inner_prod(mw_1, mw_1).^(1/2)#norm.(eachrow(mw_1))
+    v_norm_j = inner_prod(mw_2, mw_2).^(1/2)#norm.(eachrow(mw_2))
+    v_dot_ij = inner_prod(mw_1, mw_2)
 
     wt = (v_dot_ij)./(v_norm_i .* v_norm_j)
     wt = bound_value(wt, (0.0, 1.0))
@@ -141,8 +143,11 @@ struct SimilarityFunction
 
         valid_similarity_functions = ["cosine", "euclidean", "normalized_angle", "trivial"]
 
+        # default?
+        function_name_default = "normalized_angle"
         if !(function_name in valid_similarity_functions)
-            error("Invalid function_name '$(function_name)': Valid values are $(print_valid_values(valid_similarity_functions)).")
+            @error("Invalid function_name '$(function_name)': Valid values are $(print_valid_values(valid_similarity_functions)). Setting to default of '$(function_name_default)'.")
+            function_name = function_name_default
         end
 
         """
@@ -243,44 +248,58 @@ end
 ##  use get_weights to generate the weights before passing to community detection
 
 """
-    Retrieve weights along edges based on similarity function, input dataset, and weight groups. Returns a vector v of weights; v_i is the weight associated with row i of df_adjmat.
+Retrieve weights along edges based on similarity function, input dataset, and weight groups. Returns a vector v of weights; v_i is the weight associated with row i of df_adjmat.
 
-    get_weights(
-        df_adjmat::DataFrame,
-        df_data_by_vertex::DataFrame,
-        similarity_function::SimilarityFunction,
-        similarity_fields::SimilarityFields,
-        dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}();
-        field_edge_key::Symbol = :edge_id,
-        field_edge_vi::Symbol = :vertex_i,
-        field_edge_vj::Symbol = :vertex_j,
-        field_vertex_key::Symbol = :vertex_id,
-        kwargs...
-    ) -> Vector
+# Constructs
 
-    Function Arguments
-    ------------------
-    df_adjmat: data frame, long by :edge_id, of vertices (:vertex_i and :vertex_j), and a default weight.
+```
+get_weights(
+    df_adjmat::DataFrame,
+    df_data_by_vertex::DataFrame,
+    similarity_function::SimilarityFunction,
+    similarity_fields::SimilarityFields,
+    fields_key::Array{Symbol, 1},
+    dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}();
+    field_edge_key::Symbol = :edge_id,
+    field_edge_vi::Symbol = :vertex_i,
+    field_edge_vj::Symbol = :vertex_j,
+    field_vertex_key::Symbol = :vertex_id,
+    kwargs...
+)
+```
 
-    df_data_by_vertex: data used to generate similarity scores. Weights for field groups are specified in dict_sim_groups_to_weights.
 
-    similarity_function: SimilarityFunction struct containing the similarity funciton to use.
+```
+get_weights(
+    graph::Graph,
+    df_data_by_vertex::DataFrame,
+    similarity_function::SimilarityFunction,
+    similarity_fields::SimilarityFields,
+    fields_key::Array{Symbol, 1},
+    dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}();
+    kwargs...
+)
+```
 
-    similarity_fields: SimilarityFields struct containing information on fields to use for calculating similarity scores across datasets.
 
-    dict_sim_groups_to_weights: dictionary of weights by similarity group.
+# Function Arguments
 
-    Keyword Arguments
-    -----------------
-    field_edge_key::Symbol = :edge_id
+- `df_adjmat`: `DataFrame` giving the adjacency matrix to use to calculate weights
+- `graph`: `Graph` object (see `SupportFunctions`) containing vertices and edges
+- `df_data_by_vertex`: data used to generate similarity scores. Weights for field groups are specified in `dict_sim_groups_to_weights`.
+- `similarity_function`: `SimilarityFunction` struct containing the similarity funciton to use.
+- `similarity_fields`: `SimilarityFields` struct containing information on fields to use for calculating similarity scores across datasets.
+- `fields_key`: key fields in `df_data_by_vertex` database
+- `dict_sim_groups_to_weights`: dictionary of weights by similarity group.
 
-    field_edge_vi::Symbol = :vertex_i
 
-    field_edge_vj::Symbol = :vertex_j
+# Keyword Arguments
 
-    field_vertex_key::Symbol = :vertex_id
-
-    kwargs... : passed to similarity_function.func
+- `field_edge_key`: key to use to idenfity edges
+- `field_edge_vi`: field identifiying vertex i in each edge
+- `field_edge_vj`: field identifiying vertex j in each edge
+- `field_vertex_key`: key to use to idenfity vertices
+- `kwargs`: passed to `similarity_function.func`
 """
 function get_weights(
     df_adjmat::DataFrame,
@@ -295,9 +314,10 @@ function get_weights(
     field_vertex_key::Symbol = :vertex_id,
     kwargs...
 )
-
+    # operate on a copy to improve speed in selection and filtering
+    df_cp_data_by_vertex = copy(df_data_by_vertex)
     # get groups and check that the input weight dictionary is well-defined
-    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_data_by_vertex, similarity_fields, fields_key)
+    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_cp_data_by_vertex, similarity_fields, fields_key)
     groups = sort(collect(keys(dict_group_to_fields)))
     dict_sim_groups_to_weights = (length(dict_sim_groups_to_weights) == 0) ? Dict(zip(groups, ones(length(groups)))) : dict_sim_groups_to_weights
     check_keys!(dict_sim_groups_to_weights, groups)
@@ -307,44 +327,78 @@ function get_weights(
     vec_similarity_weights = [dict_sim_groups_to_weights[x] for x in groups]
     weight_total = sum(vec_similarity_weights)
 
-
     # verify vertex data frame
     fields_by_vertex = [[field_vertex_key]; fields_similarity]
-    check_fields!(df_data_by_vertex, fields_by_vertex)
-    df_data_by_vertex = select(df_data_by_vertex, fields_by_vertex)
-    df_data_by_vertex = filter(x -> (x[field_vertex_key] !== missing), df_data_by_vertex)
+    check_fields!(df_cp_data_by_vertex, fields_by_vertex)
+    select!(df_cp_data_by_vertex, fields_by_vertex)
+    filter!(x -> (x[field_vertex_key] !== missing), df_cp_data_by_vertex)
+
     # verify edges data frame
     df_edges = copy(df_adjmat)
     check_fields!(df_edges, [field_edge_key, field_edge_vi, field_edge_vj])
 
-    # split off, then merge in similarity data (will create two arrays)
-    df_edges_i = select(df_edges, [field_edge_key, :vertex_i])
-    df_edges_i = leftjoin(df_edges_i, select(df_data_by_vertex, fields_by_vertex), on = :vertex_i => :vertex_id)
-    sort!(df_edges_i, [:edge_id])
-    # split j
-    df_edges_j = select(df_edges, [:edge_id, :vertex_j])
-    df_edges_j = leftjoin(df_edges_j, select(df_data_by_vertex, fields_by_vertex), on = :vertex_j => :vertex_id)
-    sort!(df_edges_j, [:edge_id]);
+    # get matrices of vertex attributes ordered by edges (for i and j) using get_leftjoin_ordered_right_matrix (see SupportFunctions)
+    mat_i, dict_field_inds_i = get_leftjoin_ordered_right_matrix(
+        df_edges,
+        rename(df_cp_data_by_vertex, field_vertex_key => field_edge_vi)
+    )
+    mat_j, dict_field_inds_j = get_leftjoin_ordered_right_matrix(
+        df_edges,
+        rename(df_cp_data_by_vertex, field_vertex_key => field_edge_vj)
+    )
 
     # weight similarity between groups, not within them (e.g., weight language, ethnicity, etc.)
     vec_w = zeros(nrow(df_edges))
-
-    # parallelize this
+    # parallelize this?
     for group in groups
-
+        # get field indices
         fields_ext = dict_group_to_fields[group]
-        weight = dict_sim_groups_to_weights[group]
-        vec_field_weights = ones(length(fields_ext))
-
-        # create the matrices
-        m_i = coalesce.(Matrix(df_edges_i[:, fields_ext]), 0)
-        m_j = coalesce.(Matrix(df_edges_j[:, fields_ext]), 0);
-
-        vec_w_cur = similarity_function.func(m_i, m_j, vec_field_weights; kwargs...)
-        vec_w += (weight/weight_total)*vec_w_cur
+        field_inds_i = get.((dict_field_inds_i, ), fields_ext, -1)
+        field_inds_j = get.((dict_field_inds_j, ), fields_ext, -1)
+        #
+        vec_w_cur = similarity_function.func(
+            mat_i[:, field_inds_i],
+            mat_j[:, field_inds_j],
+            ones(length(fields_ext));
+            kwargs...
+        )
+        vec_w += (dict_sim_groups_to_weights[group]/weight_total)*vec_w_cur
     end
 
+    df_cp_data_by_vertex = nothing
+    df_edges = nothing
+    mat_i = nothing
+    mat_j = nothing
+
     return vec_w
+end
+
+# dispatch using a graph object
+function get_weights(
+    graph::Graph,
+    df_data_by_vertex::DataFrame,
+    similarity_function::SimilarityFunction,
+    similarity_fields::SimilarityFields,
+    fields_key::Array{Symbol, 1},
+    dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}();
+    kwargs...
+)
+
+    check_fields!(df_data_by_vertex, [graph.field_vertex_id])
+
+    return get_weights(
+        graph.edges,
+        df_data_by_vertex,
+        similarity_function,
+        similarity_fields,
+        fields_key,
+        dict_sim_groups_to_weights;
+        field_edge_key = graph.field_edge_id,
+        field_edge_vi = graph.field_vertex_i,
+        field_edge_vj = graph.field_vertex_j,
+        field_vertex_key = graph.field_vertex_id,
+        kwargs...
+    )
 
 end
 

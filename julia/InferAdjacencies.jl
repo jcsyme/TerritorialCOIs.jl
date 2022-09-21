@@ -227,7 +227,7 @@ function get_adjacency_nested(tuples_shapes::Array{Array{Tuple{Float64,Float64},
     end
 
 
-    print("\nStarting inference of planar adjacency matrix:\n")
+    @info ("\nStarting inference of planar adjacency matrix:\n")
 
     t0 = time()
     #initialize dynamic list of shapes, number of edges, and dynamic count of edges that are accounted for
@@ -242,17 +242,17 @@ function get_adjacency_nested(tuples_shapes::Array{Array{Tuple{Float64,Float64},
     n = length(tuples_shapes)
     n2 = 10000
 
-    print("\nPre-ordering sets of key_loop indices...")
+    @info ("\nPre-ordering sets of key_loop indices...")
     # pre
     array_adjs = [dict_parent_unit_to_indices[x] for x in parent_units_indexed];
-    print("Done.\n")
-    print("\nStarting loop to identify adjacent vertices...")
+    @info ("Done.\n")
+    @info ("\nStarting loop to identify adjacent vertices...")
 
     #iterate
     while i <= n
         keys_loop = intersect(keys_shape_edges, array_adjs[i])
         if (i%reporting_interval == 0)
-            print("\n\t(Number of potential vertices = $(length(keys_loop)))")
+            @info ("\n\t(Number of potential vertices = $(length(keys_loop)))")
         end
         # initialize length of edges in dictionary for i
         dict_shape_edges[i] = length(tuples_shapes[i]) - 1

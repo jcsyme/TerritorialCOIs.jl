@@ -1,12 +1,12 @@
-﻿similarity_fields_group_id,dataset,field_code_prefix,description,count_units,census_level,weight_range_min,weight_range_max,weight_range_nominal
-1,acs5,AGGMF_B01001_,ACS5 Age (B01001_ aggregated by sex),population,block_group,0,1,1
-2,acs5,AGGMF_C24030_,ACS5 Industry (C24030_ aggregated by sex),population,block_group,0,1,1
-3,acs5,B01001_,ACS5 Sex,population,block_group,0,1,1
-4,acs5,B08134_,ACS5 Travel time to work,population,block_group,0,1,1
-5,acs5,B08301_,ACS5 Means of transportation to work for population 16+,population,block_group,0,1,1
-6,acs5,B15003_,ACS5 Educational attainment for the population 25 and over,population,block_group,0,1,1
-7,acs5,B19001_,ACS5 Household income in the past 12 months (2020 dollars),household,block_group,0,1,1
-8,acs5,B21001_,ACS5 Veteran status for population 18+,population,block_group,0,1,1
-9,acs5,C16001_,ACS5 Langage spoken at home for the population 5 and over,population,tract,0,1,1
-10,pl94,P001,PL94 Race,population,block,0,1,1
-11,pl94,P002,PL94 Ethnicity,population,block,0,1,1
+﻿similarity_fields_group_id,dataset,field_code_prefix,description,count_units,census_level,sum_for_total,weight_range_min,weight_range_max,weight_range_nominal
+1,acs5,AGGMF_B01001_,ACS5 Age (B01001_ aggregated by sex),population,block_group,0,0,1,1
+2,acs5,AGGMF_C24030_,ACS5 Industry (C24030_ aggregated by sex),population,block_group,0,0,1,1
+3,acs5,B01001_,ACS5 Sex,population,block_group,0,0,1,1
+4,acs5,B08134_,ACS5 Travel time to work,population,block_group,0,0,1,1
+5,acs5,B08301_,ACS5 Means of transportation to work for population 16+,population,block_group,0,0,1,1
+6,acs5,B15003_,ACS5 Educational attainment for the population 25 and over,population,block_group,0,0,1,1
+7,acs5,B19001_,ACS5 Household income in the past 12 months (2020 dollars),household,block_group,0,0,1,1
+8,acs5,B21001_,ACS5 Veteran status for population 18+,population,block_group,0,0,1,1
+9,acs5,C16001_,ACS5 Langage spoken at home for the population 5 and over,population,tract,0,0,1,1
+10,pl94,P001,PL94 Race,population,block,1,0,1,1
+11,pl94,P002,PL94 Ethnicity,population,block,0,0,1,1

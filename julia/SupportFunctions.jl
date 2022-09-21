@@ -6,10 +6,14 @@ using CSV
 using Random
 using ExcelFiles
 using ExcelReaders
+using LinearAlgebra
+using Statistics
 
 # export functions and structures
 export add_data_frame_fields_from_dict!
+export aggregate_df_by_grouping
 export aggregate_df_columns_from_dict
+export assign_index_fields!
 export bound_value
 export build_dict
 export build_dict_inverse
@@ -22,16 +26,22 @@ export check_path
 export check_trailing_num_field
 export check_valid_values!
 export choose_extraction_fields
+export cos_by_rows
+export cycle_vec
 export enumerate_non_unique_fields
 export export_sub_file_csv
 export get_crude_percentiles
 export get_excel_as_dict
 export get_excel_sheet_names
 export get_file_extension
+export get_leftjoin_ordered_right_matrix
+export get_match_field_from_df_columns
 export get_rand_blocks
 export get_table
+export Graph
 export inner_prod_by_row
 export merge_multi_dfs
+export modify_iterative_df_dictionary!
 export parse_config
 export print_header
 export print_valid_values
@@ -49,6 +59,7 @@ export tuple_mean
 export zip_cols
 
 
+
 ##########################
 ###                    ###
 ###    BUILD MODULE    ###
@@ -58,7 +69,7 @@ export zip_cols
 ##  using a dictionary, add fields to a data frame in place
 function add_data_frame_fields_from_dict!(
     df::DataFrame,
-    dict_field_vals::Dict{Symbol, String};
+    dict_field_vals::Dict{Symbol, Any};
     overwrite_fields::Bool = false
 )
     nms = Symbol.(names(df))
@@ -81,6 +92,51 @@ function add_data_frame_fields_from_dict!(
         end
     end
 end
+
+
+"""
+Execute a simple groupby/combination by summation
+
+# Constructs
+
+```
+aggregate_df_by_grouping(
+    df::DataFrame,
+    fields_sum::Vector{Symbol};
+    field_append::Union{Symbol, String, Nothing} = nothing
+)
+```
+
+# Function Arguments
+
+- `df`: data frame to group by and combine.
+- `fields_sum`: fields in `df` to sum over.
+    * **Note**: All other fields in `df` that are *not* in `fields_sum` are assumed to be grouping fields.
+
+# Keyword Arguments
+
+- `field_append`: appendage to apply to newly combined fields. If nothing, columns are not renamed.
+"""
+function aggregate_df_by_grouping(
+    df::DataFrame,
+    fields_sum::Vector{Symbol};
+    field_append::Union{Symbol, String, Nothing} = nothing
+)
+    # prep dictionaries
+    dict_rnm = !isa(field_append, Nothing) ? Dict([(x, Symbol("$(x)_$(field_append)")) for x in fields_sum]) : Dict{Symbol, Symbol}()
+    dict_agg = Dict([(x, sum) for x in fields_sum])
+    fields_group = Symbol.([x for x in names(df) if !(Symbol(x) in fields_sum)])
+    # combine and rename
+    df_return = combine(
+        groupby(df, fields_group),
+        dict_agg...;
+        renamecols = false
+    )
+    rename!(df_return, dict_rnm)
+
+    return df_return
+end
+
 
 
 ##  USE A DICTIONARY TO DEFINE SECONDARY SUM COLUMNS
@@ -117,19 +173,162 @@ function aggregate_df_columns_from_dict(
 end
 
 
-##  BOUND VALUES IN A VECTOR
-function bound_value(x::Float64, bounds::Tuple{Float64, Float64} = (0.0, 1.0))
+
+"""
+Assign index fields to a dataframe (inplace)
+
+# Constructs
+
+```
+assign_index_fields!(
+    df_modify::DataFrame,
+    dict_index_values::Dict{Symbol, Any};
+    override_existing_index::Bool = false
+)
+```
+
+
+# Function Arguments
+
+- `df_modify`: `DataFrame` to add indices to
+- `dict_index_values`: Dictionary mapping a field name to a value
+
+
+# Keyword Arguments
+
+- `override_existing_index`: Bool indicating whether to override existing index fields in `df_modify`
+    * If `false` (default), will leave existing values of an any index field specified as a key in `dict_index_values` in `df_modify`.
+    * If `true`, replaces values in any index fields that are found
+
+"""
+function assign_index_fields!(
+    df_modify::DataFrame,
+    dict_index_values::Dict{Symbol, Any};
+    override_existing_index::Bool = false
+)
+    # some field ordering
+    fields_ord = Symbol.(names(df_modify))
+    fields_ind = sort(collect(keys(dict_index_values)))
+    fields_ind_keep = fields_ind
+
+    # loop to assign
+    for k in fields_ind
+        if !(k in fields_ord) | override_existing_index
+            ind_val = get(dict_index_values, k, nothing)
+            if isa(ind_val, Array) | isa(ind_val, DataType) | isa(ind_val, Nothing) | isa(ind_val, Set)
+                @error("Error in assign_index_fields!: Invalid data type $(typeof(ind_val)) found in dict_index_values key $(k). The index will not be added.")
+                pop!(fields_ind_keep, k)
+            elseif isa(ind_val, Vector)
+                df_modify[!, k] = cycle_vec(ind_val, nrow(df_modify))
+            else
+                df_modify[!, k] .= ind_val
+            end
+        end
+    end
+
+    select!(df_modify, [fields_ind_keep; fields_ord])
+end
+
+
+
+
+"""
+Bound values in a vector or array between a maximum or minimum.
+
+Bounds can be specified as:
+
+    * A single tuple (applied to the entire object);
+    * An array of tuples of the same shape (applied element wise); or
+    * An axis-wise vector of bounds applied to an array.
+
+
+# Constructs
+
+```
+bound_value(
+    x::Float64,
+    bounds::Tuple{Float64, Float64} = (0.0, 1.0)
+)
+```
+
+```
+bound_value(
+    x::Int64,
+    bounds::Tuple{Float64, Float64} = (0.0, 1.0)
+)
+```
+
+```
+bound_value(
+    array_vals::Array,
+    bounds::Tuple{Float64, Float64} = (0.0, 1.0)
+)
+```
+
+```
+bound_value(
+    array_vals::Array,
+    bounds::Vector{Tuple{Float64, Float64}},
+    axis::Int = 1
+)
+```
+
+
+# Function Arguments
+
+- `x`, `array_vals`: values to bound
+- `bounds`: a tuple of form (min, max) to apply. When using an array and a vector of tuples, the vector of bounds must have the same length as the array's axis (in Vectors, this is the length of the vector)
+
+# Keyword Arguments
+
+- `axis`: `1` to apply to column vectors or `0` to apply to each row
+"""
+function bound_value(
+    x::Float64,
+    bounds::Tuple{Float64, Float64} = (0.0, 1.0)
+)
 
     b0 = minimum(bounds)
     b1 = maximum(bounds)
 
     return minimum([maximum([b0, x]), b1])
 end
-function bound_value(x::Int64, bounds::Tuple{Float64, Float64} = (0.0, 1.0))
+function bound_value(
+    x::Int64,
+    bounds::Tuple{Float64, Float64} = (0.0, 1.0)
+)
     return Int64(bound_value(Float64(x), bounds))
 end
-function bound_value(array_vals::Array, bounds::Tuple{Float64, Float64} = (0.0, 1.0))
+function bound_value(
+    array_vals::Array,
+    bounds::Tuple{Float64, Float64} = (0.0, 1.0)
+)
     return bound_value.(array_vals, (bounds, ))
+end
+# add method for broadcasting to an array
+function bound_value(
+    array_vals::Array,
+    bounds::Vector{Tuple{Float64, Float64}},
+    axis::Int = 1
+)
+
+    transpose_q = (axis == 1) & !isa(array_vals, Vector)
+    mat_out = transpose_q ? array_vals : transpose(array_vals)
+
+    m, n = size(mat_out)
+
+    if length(bounds) != n
+        @error("Bound vec cannot be completed with axis = $(axis). The length of bounds should be $(ncol(mat_out)). Returning original vector.")
+        return array_vals
+    end
+
+    for i in 1:n
+        mat_out[:, i] = bound_value(mat_out[:, i], bounds[i])
+    end
+
+    mat_out = transpose_q ? mat_out : transpose(mat_out)
+
+    return mat_out
 end
 
 
@@ -431,6 +630,69 @@ function choose_extraction_fields(
 end
 
 
+
+"""
+For each row _i_ in matrices m1 and m2, calculate \$\\cos\\theta_i\$, or the angle between m1[i, :] and m2[i, :]
+
+# Constructs
+
+```
+cos_by_rows(
+    m1::Matrix,
+    m2::Matrix
+)
+```
+
+# Function Arguments
+
+- `m_1` and `m_2`: input matrices to use to calculate angle between row vectors
+
+"""
+function cos_by_rows(
+    m_1::Matrix,
+    m_2::Matrix
+)
+
+    @time wt = bound_value(
+        dot.(eachrow(m_1), eachrow(m_2))./(norm.(eachrow(m_1)) .* norm.(eachrow(m_2))),
+        (0.0, 1.0)
+    )
+
+    return wt
+end
+
+
+
+"""
+Cycle vector `vec_to_cycle` to met length `target_length`
+
+```
+cycle_vec(
+    vec_to_cycle::Vector,
+    target_length::Int64
+)
+```
+"""
+function cycle_vec(
+    vec_to_cycle::Vector,
+    target_length::Int64
+)
+    n_v = length(vec_to_cycle)
+
+    if target_length < 0
+        return vec_to_cycle
+    elseif target_length == 0
+        return typeof(vec_to_cycle)()
+    elseif n_v >= target_length
+        return vec_to_cycle[1:target_length]
+    else
+        base_repeats = Int64(ceil(target_length/n_v))
+        return repeat(vec_to_cycle, base_repeats)[1:target_length]
+    end
+end
+
+
+
 # convet non-unique fields to unique by appending an integer index
 function enumerate_non_unique_fields(fields::Array{String, 1})
     # get all headers
@@ -499,6 +761,48 @@ function export_sub_file_csv(df_in::DataFrame, fields_save::Array{String, 1}, fp
 end
 
 
+
+##  calculate crude percentiles
+function get_crude_percentiles(vec::Array{Float64, 1})
+
+    # add an id, sort values in ascending order
+    df_sort = DataFrame(:id => 1:length(vec), :vals => vec)
+    sort!(df_sort, [:vals])
+    df_sort[!, :percentile] = (1:length(vec))/length(vec)
+    sort!(df_sort, [:id])
+
+    return df_sort[:, :percentile]
+end
+##   dispatch to arrays
+function get_crude_percentiles(array::Array{Float64, 2}; axis = 0)
+
+    sz = size(array)
+    array_out = zeros(sz)
+
+    if axis == 0
+        for i in 1:sz[1]
+            array_out[i, :] = get_crude_percentiles(array[i, :])
+        end
+    elseif axis == 1
+        for i in 1:sz[2]
+            array_out[:, i] = get_crude_percentiles(array[:, i])
+        end
+    else
+        @error("Invalid axis specification '$(axis)' in get_crude_percentiles: valid speecifications are 0 and 1.")
+    end
+
+    return array_out
+end
+# integer specification
+function get_crude_percentiles(vec::Array{Int64, 1})
+    return get_crude_percentiles(Float64.(vec))
+end
+function get_crude_percentiles(array::Array{Int64, 2}; kwargs...)
+    return get_crude_percentiles(Float64.(array); kwargs...)
+end
+
+
+
 ##  get an excel file as a dictionary
 function get_excel_as_dict(fp::String; throw_error::Bool = false)
     valid_q = check_excel_file(fp; throw_error = throw_error)
@@ -550,50 +854,124 @@ function get_excel_sheet_names(fp::String)
 end
 
 
-##  calculate crude percentiles
-function get_crude_percentiles(vec::Array{Float64, 1})
-
-    # add an id, sort values in ascending order
-    df_sort = DataFrame(:id => 1:length(vec), :vals => vec)
-    sort!(df_sort, [:vals])
-    df_sort[!, :percentile] = (1:length(vec))/length(vec)
-    sort!(df_sort, [:id])
-
-    return df_sort[:, :percentile]
-end
-##   dispatch to arrays
-function get_crude_percentiles(array::Array{Float64, 2}; axis = 0)
-
-    sz = size(array)
-    array_out = zeros(sz)
-
-    if axis == 0
-        for i in 1:sz[1]
-            array_out[i, :] = get_crude_percentiles(array[i, :])
-        end
-    elseif axis == 1
-        for i in 1:sz[2]
-            array_out[:, i] = get_crude_percentiles(array[:, i])
-        end
-    else
-        @error("Invalid axis specification '$(axis)' in get_crude_percentiles: valid speecifications are 0 and 1.")
-    end
-
-    return array_out
-end
-# integer specification
-function get_crude_percentiles(vec::Array{Int64, 1})
-    return get_crude_percentiles(Float64.(vec))
-end
-function get_crude_percentiles(array::Array{Int64, 2}; kwargs...)
-    return get_crude_percentiles(Float64.(array); kwargs...)
-end
 
 ##  get a file extension
 function get_file_extension(path_in::String)
     ext = split(basename(path_in), ".")[end]
     out = (ext == basename(path_in)) ? nothing : (".$(ext)")
     return out
+end
+
+
+
+"""
+# Information
+
+Retrieve matrix of variables from `df_right` that is ordered to `df_left`. This approach can be used to speed up calculations using large datasets that require equivalent dataframe row ordering. Returns a tuple of the form:
+
+(`matrix`, `dict_vars_to_index`)
+
+where:
+    * `matrix` is a 2-D Array containing values ordered to match join fields in `df_left`
+    * `dict_vars_to_index` is a dictionary mapping data fields from `df_right` (non-join columns) to column indices in `matrix`
+
+If no shared fields are found between `df_left` and `df_right`, returns nothing.
+
+# Constructs
+
+```
+get_leftjoin_ordered_right_matrix(
+    df_left::DataFrame,
+    df_right::DataFrame;
+    coalesce_value::Union{Real, Int64, Float64} = 0,
+    internal_index_field::Symbol = :ROWIND,
+    type_out::DataType = Int64
+)
+```
+
+# Function Argumnets
+
+- `df_left`: left DataFrame to join `df_right` to
+- `df_right`: right DataFrame to join to `df_left`
+
+# Keyword Arguments
+
+- `coalesce_value`: value to fill any missing elements in the final matrix
+- `internal_index_field`: temporary row index usd to identify row indices after merging `df_right` to `df_left`
+- `type_out`: DataType to try to coerce output matrix to. Default is Int64. If fails,
+"""
+function get_leftjoin_ordered_right_matrix(
+    df_left::DataFrame,
+    df_right::DataFrame;
+    coalesce_value::Union{Real, Int64, Float64} = 0,
+    internal_index_field::Symbol = :ROWIND,
+    type_out::DataType = Int64
+)
+    t0 = time()
+    # setup fields and check for merge fields
+    fields_left = Symbol.(names(df_left))
+    fields_right = Symbol.(names(df_right))
+    fields_merge = intersect(fields_left, fields_right)
+    if length(fields_merge) == 0
+        @info("No shared fields found in get_leftjoin_ordered_matrix: ensure shared fields to merge on are present.")
+        return nothing
+    end
+    # prep output dictionary
+    fields_data_right = [x for x in fields_right if !(x in fields_merge)]
+    dict_vars_to_index = Dict{Symbol, Int64}([(x, y) for (y, x) in enumerate(fields_data_right)])
+
+    # get indexing and merge
+    df_right_index = copy(df_right[:, fields_merge])
+    df_right_index[!, internal_index_field] = collect(1:nrow(df_right_index));
+    df_left_w_index = leftjoin(df_left, df_right_index, on = fields_merge)
+
+    # convert to matrix
+    sel = Vector{Int64}(df_left_w_index[:, internal_index_field])
+    try
+        m = Matrix{type_out}(coalesce(df_right, 0))
+    catch
+        m = Matrix(coalesce(df_right, 0))
+    end
+    # get row indices to keep and update indices in new matrix
+    inds_keep = [i for (i, x) in enumerate(fields_right) if !(x in fields_merge)]
+    fields_keep = fields_right[inds_keep]
+    dict_vars_to_index = Dict{Symbol, Int64}([(x, i) for (i, x) in enumerate(fields_keep)])
+    m = m[sel, inds_keep]
+
+    return (m, dict_vars_to_index)
+end
+
+
+
+##  get a field in a dataframe that matches a regular expression
+"""
+Get a field in a dataframe that matches a regular expression. Returns a tuple of the form:
+
+(match.match, match.capture)
+
+# Constructs
+
+```
+get_match_field_from_df_columns(
+    df::DataFrame,
+    regex::Regex
+)
+```
+
+# Function Arguments
+
+- `df`: input data frame with columns to match
+- `regex`: regular expression to use for matching
+"""
+function get_match_field_from_df_columns(
+    df::DataFrame,
+    regex::Regex
+)
+    nms = names(df)
+    m = match.((regex, ), nms)
+    m = m[isa.(m, RegexMatch)][1]
+
+    return m.match, m.captures[1]
 end
 
 
@@ -666,15 +1044,83 @@ function merge_multi_dfs(
                     df_out = leftjoin(df_out, df_merge, on = fields_valid_merge, makeunique = !drop_repeat_fields_q)
                     df_out = isa(coalesce_val, Real) ? coalesce.(df_out, coalesce_val) : df_out
                 else
-                    @error("Invalid DataFrame specification in build_all_graph_data: No valid merge keys found. Skipping merge of auxiliary data frame at position $i. \n\tValid merge keys are : $(valid_merge_keys)\n.")
+                    @error("Invalid DataFrame specification in merge_multi_dfs: No valid merge keys found. Skipping merge of auxiliary data frame at position $i. \n\tValid merge keys are : $(valid_merge_keys)\n.")
                 end
             else
-                @error("Invalid DataFrame specification in build_all_graph_data: type '$(typeof(df))' is not a DataFrame. Skipping merge of auxiliary data frame at position $i.")
+                @error("Invalid DataFrame specification in merge_multi_dfs: type '$(typeof(df))' is not a DataFrame. Skipping merge of auxiliary data frame at position $i.")
             end
         end
     end
 
     return df_out
+end
+
+
+
+"""
+Manage a dictionary of iterative DataFrames using a key and the data frame to add.
+    * If `key` is not present as a key in `dictionary`, then a vector of dataframes is initialized, repeating the base `DataFrame`
+    * If `key` is present as a key in `dictionary`, then the dataframe at position `iterator` is overwritten with the current `DataFrame` `df_iterator`
+
+# Constructs
+
+```
+modify_iterative_df_dictionary!(
+    key::Symbol,
+    dictionary::Dict{Symbol, Union{Vector{DataFrame}, DataFrame}},
+    df_iterator::DataFrame,
+    iteration::Int64,
+    number_iterations::Int64;
+    collapse_on_extra_iter::Bool = true
+)
+```
+
+
+# Function Argumemnts
+
+- `key`: key in the dictionary associated with `DataFrame` `df_iterator`
+- `dictionary`: dictionary to modify
+- `df_iterator`: `DataFrame` at current iteration
+- `iteration`: current iteration
+- `number_iterations`: total number of iterations
+
+
+# Keyword Argumemnts
+
+- `collapse_on_extra_iter`: If `iteration > number_iterations`, collapse the vector of `DataFrame` objects using `vcat`?
+"""
+function modify_iterative_df_dictionary!(
+    key::Symbol,
+    dictionary::Dict{Symbol, Union{Vector{DataFrame}, DataFrame}},
+    df_iterator::Union{DataFrame, Nothing},
+    iteration::Int64,
+    number_iterations::Int64;
+    collapse_on_extra_iter::Bool = true
+)
+    if (iteration <= 0) | (number_iterations <= 0)
+        return nothing
+    end
+
+    if (iteration <= number_iterations) & !isa(df_iterator, Nothing)
+        if !(key in keys(dictionary))
+            @info("Initializing output $(key) DataFrame...")
+            dictionary[key] = Vector{DataFrame}([df_iterator for x in 1:number_iterations])
+        elseif length(dictionary[key]) == number_iterations
+            dictionary[key][iteration] = df_iterator
+        else
+            @info("In modify_iterative_df_dictionary!: $(key) found to have invalid length. Repeating key $(key)...")
+            v = dictionary[key]
+            dictionary[key] = repeat(v, Int64(ceil(number_iterations/length(v))))[1:number_iterations]
+            dictionary[key][iteration] = df_iterator
+        end
+    elseif collapse_on_extra_iter & (key in keys(dictionary))
+        # collapse in this case
+        if isa(dictionary[key], Vector{DataFrame})
+            dictionary[key] = vcat(dictionary[key]...)
+        elseif isa(dictionar[key], Nothing)
+            pop!(dictionary, key)
+        end
+    end
 end
 
 
@@ -790,7 +1236,14 @@ end
 
 
 ##  FUNCTION read_csv IS USED TO READ IN CSVs TO DATAFRAMES
-function read_csv(path_in::String, header_q::Bool, lim::Int64=-1, names_vec::Array{Symbol, 1} = Array{Symbol, 1}(), delimiter::String = ",")
+function read_csv(
+    path_in::String,
+    header_q::Bool,
+    lim::Int64=-1,
+    names_vec::Array{Symbol, 1} = Array{Symbol, 1}(),
+    delimiter::String = ",";
+    dtypes::Union{Dict{Symbol, DataType}, Nothing} = nothing
+)
 
     if lim == -1
         #get some data
@@ -798,7 +1251,8 @@ function read_csv(path_in::String, header_q::Bool, lim::Int64=-1, names_vec::Arr
             path_in,
             delim = delimiter,
             ignorerepeated = false,
-            header = header_q
+            header = header_q,
+            types = dtypes
         ) |> DataFrame
     else
         #get some data
@@ -807,7 +1261,8 @@ function read_csv(path_in::String, header_q::Bool, lim::Int64=-1, names_vec::Arr
             delim = delimiter,
             ignorerepeated = false,
             header = header_q;
-            limit = lim
+            limit = lim,
+            types = dtypes
         ) |> DataFrame
     end
 
@@ -822,36 +1277,43 @@ end
 
 ##  read files/add headers, extract fields, and write to a csv if specified
 """
-    read_file_to_df_and_write(
-        fp_read::String,
-        dict_splits::Dict{Symbol, Dict{Symbol, Any}},
-        fields_all::Array{Symbol, 1};
-        delimiter:: = "|",
-        fp_write::String = "",
-        overwrite_q::Bool = false
+Read a delimited input file and extract fields that are stored separately.
+Allows for "splits" by type (e.g., string, int, and float) that are read separately and recombined.
+Avoids reading many columns from large datasets.
+
+# Constructs
+
+```
+read_file_to_df_and_write(
+    fp_read::String,
+    dict_splits::Dict{Symbol, Dict{Symbol, Any}},
+    fields_all::Array{Symbol, 1};
+    delimiter:: = "|",
+    fp_write::String = "",
+    overwrite_q::Bool = false
+)
+```
+
+# Function Arguments
+
+- `fp_read`: path of the file to read and split
+- `dict_splits`: Dictionary of splits on the input file by type
+    ```
+    Dict(
+        :df_key => Dict(
+            :column_inds => [i, j,..],
+            :fields => [:field_i, :field_j,...], ),
+            :array_type => :type_func
     )
+    ```
+- `fields_all`: ordered array of fields in the file
 
-    Read a delimited input file and extract fields that are stored separately.
-    Allows for "splits" by type (e.g., string, int, and float) that are read separately and recombined.
-    Avoids reading many columns from large datasets.
 
-    - fp_read: path of the file to read and split
+# Keyword Arguments
 
-    - dict_splits: Dictionary of splits on the input file by type
-        Dict(
-            :df_key => Dict(
-                :column_inds => [i, j,..],
-                :fields => [:field_i, :field_j,...], ),
-                :array_type => :type_func
-        )
-
-    - fields_all: ordered array of fields in the file
-
-    - delimiter: string delimiter used in file fp_read to separate records in a row
-
-    - fp_write: default is blank. If a valid path is provided, the output table will be written to csv
-
-    - overwrite_q:: default is false. Set to true to overwrite an existing CSV if the path fp_write already exists.
+- `delimiter`: string delimiter used in file fp_read to separate records in a row
+- `fp_write`: default is blank. If a valid path is provided, the output table will be written to csv
+- `overwrite_q`:: default is false. Set to true to overwrite an existing CSV if the path fp_write already exists.
 """
 function read_file_to_df_and_write(
     fp_read::String,
@@ -1269,5 +1731,101 @@ function str_replace(str_in::String, dict_repl::Dict{String, String})
 
     return str_out
 end
+
+
+
+
+
+########################
+###                  ###
+###    STRUCTURES    ###
+###                  ###
+########################
+
+
+"""
+Create a Graph structure G(V, E) for use in other calculations
+
+# Structure
+
+# Arguments
+
+# Information
+
+"""
+struct Graph
+    vertices::DataFrame
+    edges::DataFrame
+    dims::Tuple
+    field_edge_id::Symbol
+    field_edge_weight::Symbol
+    field_vertex_i::Symbol
+    field_vertex_id::Symbol
+    field_vertex_j::Symbol
+    field_vertex_name::Symbol
+    get_edge_weights::Function
+    validate_edge_weights::Function
+
+    function Graph(
+        vertices::DataFrame,
+        edges::DataFrame;
+        field_edge_id::Symbol = :edge_id,
+        field_edge_weight::Symbol = :weight,
+        field_vertex_i::Symbol = :vertex_i,
+        field_vertex_id::Symbol = :vertex_id,
+        field_vertex_j::Symbol = :vertex_j,
+        field_vertex_name::Symbol = :vertex_name
+
+    )
+        # check specification
+        check_fields!(edges, [field_edge_id, field_vertex_i, field_vertex_j, field_edge_weight])
+        check_fields!(vertices, [field_vertex_id, field_vertex_name])
+
+        # set basic variables
+        dims = (nrow(vertices), nrow(edges))
+
+        # format edge weights for output
+        function validate_edge_weights(
+            weights::Union{Vector{Float64}, Vector{Int64}};
+            missing_method::Symbol = :ones
+        )
+
+            if (length(weights) >= dims[2])
+                out = weights[1:dims[2]]
+            else
+                if missing_method in [:ones, :zeros]
+                    out = (missing_method == :ones) ? ones(dims[2]) : zeros(dims[2])
+                    out[1:length(weights)] = weights
+                elseif missing_method == :cycle
+                    out = cycle_vec(weights, dims[2])
+                end
+            end
+
+            return out
+        end
+
+        # get edge weights
+        function get_edge_weights()
+            return edges[:, field_edge_weight]
+        end
+
+
+
+        return new(
+            vertices,
+            edges,
+            dims,
+            field_edge_id,
+            field_edge_weight,
+            field_vertex_i,
+            field_vertex_id,
+            field_vertex_j,
+            field_vertex_name,
+            get_edge_weights,
+            validate_edge_weights
+        )
+    end
+end
+
 
 end

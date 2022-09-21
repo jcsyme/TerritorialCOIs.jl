@@ -188,7 +188,7 @@ struct Configuration
 
             return dict_out
         else
-            print("\nFile $(fp_config) not found. Please check for the configuration file.")
+            @info("\nFile $(fp_config) not found. Please check for the configuration file.")
             return(-1)
         end
     end
