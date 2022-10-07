@@ -14,8 +14,9 @@ export assign_property_from_row_index
 export get_adjacency
 export get_adjacency_nested
 export infer_adjacency_matrix
-export set_bbox
 
+export ts_temp
+export s_temp
 
 ##########################
 ###                    ###
@@ -315,11 +316,6 @@ function get_adjacency_nested(tuples_shapes::Array{Array{Tuple{Float64,Float64},
     return list_adj
 end
 
-##  return a bounding box tuple derived from available points
-function set_bbox(tuples::Array{Tuple{Float64,Float64},1})
-    dims = hcat(collect.(tuples)...)
-    return (minimum(dims[1, :]), minimum(dims[2, :]), maximum(dims[1, :]), maximum(dims[2, :]))
-end
 
 
 ##  read in the shape file, perform shapefile conversions, get the adjacency, and return a sparse adjacency dataframe
@@ -343,10 +339,19 @@ function infer_adjacency_matrix(
     fields_available = Shapefile.propertynames(table_shp)
     shapes = Shapefile.shapes(table_shp)
 
-    print("Generating tuples and bounding boxes...")
+    global ts_temp
+    global s_temp
+    s_temp = shapes
+
+    @info("Generating tuples and bounding boxes...")
     tuples_shapes = shape_to_tuple.(shapes)
-    bboxes_shapes = set_bbox.(tuples_shapes)
-    print("Done.\n")
+
+    ts_temp = tuples_shapes
+    print("\nprob - a")
+    bboxes_shapes = bbox_as_tuple.(shapes)
+    print("\nprob - b")
+
+    @info("Done.\n")
 
     # condition on speciication of dict_parent_unit_to_indices and parent_units_indexed to select function for the adjacency list
     if minimum([length(parent_units_indexed), length(dict_parent_unit_to_indices)]) == 0

@@ -13,8 +13,13 @@ using Shapefile
 using SupportFunctions
 
 # export functions and structures
+
+export bbox_as_tuple
+export get_bbox
 export get_shp_centroids
+export shapefile_point_to_array
 export shapefile_point_to_tuple
+export shape_to_array
 export shape_to_tuple
 export tuples_to_path
 
@@ -24,6 +29,75 @@ export tuples_to_path
 ###    BUILD MODULE    ###
 ###                    ###
 ##########################
+
+"""
+Retrieve a bounding box from Shapefile.Polygon `shape` as a tuple in the form of
+
+(min_x, min_y, max_x, max_y)
+
+Returns `nothing` if there is no information
+
+
+# Constructs
+
+```
+bbox_as_tuple(
+    shape::Shapefile.Polygon;
+    try_inference::Bool = true
+)::Union{Nothing, NTuple{4, Float64}}
+```
+
+# Function Arguments
+
+- `shape`: `Shapefile.Polygon` to get bounding box for
+
+
+# Keyword Arguments
+
+- `try_inference`: if `true`, if the `shape.MBR` property is missing, tries to call `get_bbox` to infer the bounding box
+"""
+function bbox_as_tuple(
+    shape::Shapefile.Polygon;
+    try_inference::Bool = true
+)::Union{Nothing, NTuple{4, Float64}}
+
+    if !isa(shape.MBR, Nothing)
+        out = (
+            shape.MBR.left,
+            shape.MBR.bottom,
+            shape.MBR.right,
+            shape.MBR.top
+        )
+    elseif try_inference
+        try
+            out = get_bbox(shape)
+        catch e
+            out = nothing
+        end
+    end
+
+    return out
+end
+
+
+
+##  array of points
+function shape_to_array(shape::Shapefile.Polygon; concatenate_q::Bool = true)
+    out = shapefile_point_to_array.(collect(shape.points))
+    out = concatenate_q ? hcat(out...) : out
+
+    return out
+end
+
+
+##  convert points to array
+function shapefile_point_to_array(
+    point::Shapefile.Point;
+    rnd_digits::Union{Int64, Nothing} = nothing
+)
+    out = isa(rnd_digits, Nothing) ? [point.x, point.y] : [round(point.x; digits = rnd_digits), round(point.y; digits = rnd_digits)]
+    return out
+end
 
 ##  convert points to a list of tuples
 function shapefile_point_to_tuple(point::Shapefile.Point)
@@ -55,6 +129,61 @@ function tuples_to_path(shape_points::Array{Tuple{Float64, Float64}, 1}, rev::Bo
         return out
     end
 end
+
+
+##  return a bounding box tuple derived from available points
+"""
+Get a bounding box from a list of tuples in the form of
+
+(min_x, min_y, max_x, max_y)
+
+# Constructs
+
+```
+get_bbox(tuples::Array{Tuple{Float64,Float64},1})
+```
+
+```
+get_bbox(mat::Matrix{Float64})
+```
+
+```
+get_bbox(shape::Shapefile.Polygon)
+```
+
+Takes either an array of tuples or an input Matrix. If inputting a Matrix, should be `2 x n` for `n` the number of points.
+
+"""
+function get_bbox(tuples::Array{Tuple{Float64,Float64},1})
+    dims = hcat(collect.(tuples)...)
+    return (
+        minimum(dims[1, :]),
+        minimum(dims[2, :]),
+        maximum(dims[1, :]),
+        maximum(dims[2, :])
+    )
+end
+function get_bbox(mat::Matrix{Float64})
+
+    return (
+        minimum(mat[1, :]),
+        minimum(mat[2, :]),
+        maximum(mat[1, :]),
+        maximum(mat[2, :])
+    )
+end
+function get_bbox(shape::Shapefile.Polygon)
+
+    mat = shape_to_array(shape)
+
+    return (
+        minimum(mat[1, :]),
+        minimum(mat[2, :]),
+        maximum(mat[1, :]),
+        maximum(mat[2, :])
+    )
+end
+
 
 
 ##  basic dispatch, using an already-loaded table

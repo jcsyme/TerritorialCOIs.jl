@@ -71,25 +71,26 @@ fp_csv_similarity_fields = joinpath(dir_ref, "similarity_fields.csv")
 
 
 
-#################################################
-#   get some references files and data tables   #
-#################################################
+########################################################
+#   CREATE PATHS FOR REFERENCE FILES AND DATA TABLES   #
+########################################################
 
-# TEMPORARY TURN OFF OF ACS
-
+# CENSUS DATA
 
 ##  set some ACS directories/filepaths
 dir_acs = check_path(joinpath(dir_data, "ACS_$(geo_dataset.census_year)"), false)
 dir_ref_acs = check_path(joinpath(dir_ref, "ACS_$(geo_dataset.census_year)"), false)
-#
-fp_csv_extraction_fields_acs = joinpath(dir_ref, "extraction_fields-acs_$(geo_dataset.census_year).csv")
-
 # pl94 data
 dir_pl = check_path(joinpath(dir_data, "Census_$(geo_dataset.census_year)", "pl94"), false)
 dir_pls_out = check_path(joinpath(dirname(dir_pl), "pl_csvs"), true)
 dir_pls_out_completed = check_path(joinpath(dir_pls_out, "completed"), true)
-
+# file paths
+fp_csv_extraction_fields_acs = joinpath(dir_ref, "extraction_fields-acs_$(geo_dataset.census_year).csv")
 fp_csv_extraction_fields_file_reduce = joinpath(dir_ref, "extraction_fields_2020_pl94_file_reduce.csv")
-
-##  load additional attributes
+# load additional attributes
 attribute_similarity_fields_group_id = AttributeTable(joinpath(dir_ref, "attribute_similarity_fields_group_id.csv"), :similarity_fields_group_id, Array{Symbol, 1}())
+
+
+##  OUTPUT FOR CALIBRATION
+
+fp_sql_calibration_database = joinpath(dir_out, "calibration_database_$(geo_dataset.state_abv)_$(geo_dataset.geo_level).sqlite")

@@ -56,6 +56,7 @@ export str_replace
 export track_timer_db
 export try_parse_float
 export tuple_mean
+export write_csv_iterative!
 export zip_cols
 
 
@@ -82,13 +83,13 @@ function add_data_frame_fields_from_dict!(
                 if length(val) == nrow(df)
                     df[!, key] = val
                 else
-                    @info("Unable to add key $(key)' to data from in add_index_fields! -- the vector associated with the value does not match the length of the data frame.")
+                    @info("Unable to add key $(key)' to data from in add_data_frame_fields_from_dict! -- the vector associated with the value does not match the length of the data frame.")
                 end
             elseif any(isa.((val, ), [Symbol, String, Int64, Float64]))
                 df[!, key] .= val
             end
         elseif (key in nms)
-            @info("Field '$(key)' found in dictionary in add_index_fields!. It will not be overwritten. ")
+            @info("Field '$(key)' found in dictionary in add_data_frame_fields_from_dict!. It will not be overwritten. ")
         end
     end
 end
@@ -1628,6 +1629,70 @@ function try_parse_float(x::Real)
 end
 function try_parse_float(x::Missing)
     return missing
+end
+
+
+
+"""
+Write a dataframe to a CSV file within an iterator
+
+# Constructs
+
+```
+write_csv_iterative!(
+    df_write::DataFrame,
+    fp_write::String;
+    header::Union{Vector{Symbol}, Nothing} = nothing,
+    kwargs...
+)
+```
+
+# Function Arguments
+
+- `df_write`: DataFrame to write to CSV
+- `fp_write`: Path of CSV file to write to
+
+
+# Keywork Arguments
+
+- `header`: vector of names passed to `df_write` to ensure proper ordering of output columns. If `nothing`, write as-is.
+- `kwargs...`::
+
+
+# Example
+
+```
+
+fp_out = "/Users/username/PATHTOFILE/out.csv"
+header_iterate = nothing
+
+for i in 1:n_iter
+    df_write = func(i)
+
+    header_iterate = write_csv_iterative!(
+        df_write,
+        fp_out;
+        header = header_iterate
+    )
+end
+```
+
+"""
+function write_csv_iterative!(
+    df_write::DataFrame,
+    fp_write::String;
+    header::Union{Vector{Symbol}, Nothing} = nothing,
+    kwargs...
+)
+    if !ispath(fp_write)
+        header = isa(header, Nothing) ? Symbol.(names(df_write)) : header
+        CSV.write(fp_write, df_write[:, header]; append = false, kwargs...)
+    else
+        header = isa(header, Nothing) ? Symbol.(names(read_csv(fp_wrte, lim = 1))) : header
+        CSV.write(fp_write, df_write[:, header]; append = true, kwargs...)
+    end
+
+    return header
 end
 
 
