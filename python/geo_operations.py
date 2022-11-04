@@ -29,12 +29,17 @@ class CommunityMap:
         self.community_membership = self.get_community_membership()
 
 
-    """
+        
+    def get_tessellation(self, 
+        fp_shp_tessellation:str = None
+    ) -> gpd.GeoDataFrame:
+        """
         Load a geopandas with the tessellation for dissolution
-
+        
+        Function Arguments
+        ------------------
         fp_shp_tessellation: file path for shapefile with tesselation
-    """
-    def get_tessellation(self, fp_shp_tessellation:str = None):
+        """
         # get default and check path
         fp_shp_tessellation = self.fp_shp_tessellation if (fp_shp_tessellation is None) else fp_shp_tessellation
         sf.check_path(fp_shp_tessellation, False)
@@ -52,12 +57,17 @@ class CommunityMap:
         return gdf_return
 
 
-    """
-        Load a geopandas with the tessellation for dissolution
 
-        fp_shp_tessellation: file path for shapefile with tesselation
-    """
-    def get_community_membership(self, fp_csv_alignment:str = None):
+    def get_community_membership(self, 
+        fp_csv_alignment:str = None
+    ) -> pd.DataFrame:
+        """
+        Load community assignment table for elements of the tessellation
+        
+        Function Arguments
+        ------------------
+        fp_shp_tessellation: file path to community assignment CSV
+        """
         # get default and check path
         fp_csv_alignment = self.fp_csv_alignment if (fp_csv_alignment is None) else fp_csv_alignment
         sf.check_path(fp_csv_alignment, False)

@@ -2,7 +2,6 @@ import geopandas as gpd
 import numpy as np
 import os, os.path
 import pandas as pd
-import setup_runs as sr
 import shapefile as ps
 import shapely
 import shapely.geometry
@@ -30,12 +29,17 @@ class CommunityMap:
         self.community_membership = self.get_community_membership()
 
 
-    """
+        
+    def get_tessellation(self, 
+        fp_shp_tessellation:str = None
+    ) -> gpd.GeoDataFrame:
+        """
         Load a geopandas with the tessellation for dissolution
-
+        
+        Function Arguments
+        ------------------
         fp_shp_tessellation: file path for shapefile with tesselation
-    """
-    def get_tessellation(self, fp_shp_tessellation:str = None):
+        """
         # get default and check path
         fp_shp_tessellation = self.fp_shp_tessellation if (fp_shp_tessellation is None) else fp_shp_tessellation
         sf.check_path(fp_shp_tessellation, False)
@@ -53,12 +57,17 @@ class CommunityMap:
         return gdf_return
 
 
-    """
-        Load a geopandas with the tessellation for dissolution
 
-        fp_shp_tessellation: file path for shapefile with tesselation
-    """
-    def get_community_membership(self, fp_csv_alignment:str = None):
+    def get_community_membership(self, 
+        fp_csv_alignment:str = None
+    ) -> pd.DataFrame:
+        """
+        Load community assignment table for elements of the tessellation
+        
+        Function Arguments
+        ------------------
+        fp_shp_tessellation: file path to community assignment CSV
+        """
         # get default and check path
         fp_csv_alignment = self.fp_csv_alignment if (fp_csv_alignment is None) else fp_csv_alignment
         sf.check_path(fp_csv_alignment, False)
@@ -80,20 +89,19 @@ class CommunityMap:
         prequantize_q: bool = False
     ) -> tuple:
         """
+        Convert a community to a shapefile and retrieve a node attribute
+
+        Function Arguments
+        ------------------
+        community_id:
+
         comm_obj: a cluster object produced by igraph
-
         vec_vertices_ordered: a numpy array (int) of vertices ordered by node_id
-
         df_node_id: a node id data frame (df_attribute_node_id_geo)
-
         field_comm_new: string specifying the new field to use in output dataframes (e.g., community_id_1)
-
         return_shapes_q: return geopandas data frame of communities? if False, no geodataframe will be calculated. Default is True.
-
         topology_simplification_degree: used in topojson.toposimplify
-
         prequantize_q: prequantize topology before simplification? default is False. Information on this process can be found at https://stackoverflow.com/questions/18900022/topojson-quantization-vs-simplification
-
         """
 
         topology_simplification_degree = self.simplify_epsilon_deg if (topology_simplification_degree is None) else topology_simplification_degree
