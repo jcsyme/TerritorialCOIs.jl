@@ -154,6 +154,7 @@ build_experimental_design(
     * If `Nothing`, defaults to (0.0, 1.0) for all sample groups.
     * Groups not defined in `dict_group_weights` default to (0.0, 1.0)
 - `field_design_key`: field to use as the primary key
+- `gen_lhs`: integer parameter passed to LHCoptim as `gen = gen_lhs`
 """
 function build_experimental_design(
     similarity_fields::SimilarityFields,
@@ -161,19 +162,21 @@ function build_experimental_design(
     dict_additional_parameters::Dict{Symbol, Tuple},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
     dict_group_weight_bounds::Union{Dict{Int64, Tuple{Float64, Float64}}, Dict{Int64, Tuple{Int64, Int64}}, Nothing} = nothing,
-    field_design_key::Symbol = :primary_id
+    field_design_key::Symbol = :primary_id,
+    gen_lhs::Int64 = 10
 )
 
     # check input dictionary
-    keys_ap_keep = collect(keys(dict_additional_parameters))
+    keys_ap_drop = Vector{Symbol}()
     for k in keys(dict_additional_parameters)
         tup = dict_additional_parameters[k]
         if !((length(tup) == 3) & isa(tup, Tuple))
-            pop!(keys_keep, k)
+            push!(keys_ap_drop, k)
         elseif (tup[2] < tup[1]) | (tup[2] > tup[3]) | (tup[3] < tup[1])
-            pop!(keys_keep, k)
+            push!(keys_ap_drop, k)
         end
     end
+    keys_ap_keep = setdiff(collect(keys(dict_additional_parameters)), keys_ap_drop)
 
     # build some maps for the design
     dict_design_fields_to_group, df_design = build_basic_sf_group_design_table(similarity_fields)
@@ -222,6 +225,7 @@ function build_experimental_design(
         n_lhs,
         names(df_design),
         vec_frac_at_max;
+        gen = gen_lhs,
         min_val = collect(vec_min_lhs_bounds),
         max_val = collect(vec_max_lhs_bounds)
     )
@@ -859,6 +863,7 @@ function get_lhs_table(
     n::Int64,
     var_names::Union{Vector{String}, Vector{Symbol}},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
+    gen::Int64 = 10,
     max_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 1.0,
     min_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 0.0
 )
@@ -1346,7 +1351,7 @@ function iterate_design(
     try
         check_fields!(df_design_inputs, fields_req_design_inputs)
     catch
-        fields_missing = setdiff(Symbol.(names(df_design_inputs)), fields_req_design_inputs)
+        fields_missing = setdiff(fields_req_design_inputs, Symbol.(names(df_design_inputs)))
         fields_missing = print_valid_values(fields_missing)
         @error("Error in iterate_design: required fields $(fields_missing) not found in df_design_inputs. Returning nothing.")
         return nothing
@@ -1386,20 +1391,35 @@ function iterate_design(
     dict_dbs = Dict{Symbol, SQLite.DB}()
     db_key_metric = nothing
     db_key_vat = nothing
+    keys_write_design_to_sql = []
     if (rt_metric == :SQLite) & (rt_vat == :SQLite) & (fp_metric === fp_vat)
         dict_dbs[:ALL] = SQLite.DB(fp_metric)
         db_key_metric = :ALL
         db_key_vat = :ALL
+        push!(keys_write_design_to_sql, :ALL)
     else
         if rt_metric == :SQLite
             dict_dbs[:Metric] = SQLite.DB(fp_metric)
             db_key_metric = :Metric
+            push!(keys_write_design_to_sql, :Metric)
         end
 
         if rt_vat == :SQLite
             dict_dbs[:VAT] = SQLite.DB(fp_vat)
             db_key_vat = :VAT
+            push!(keys_write_design_to_sql, :VAR)
         end
+    end
+
+
+    ##  INITIALIZE DESIGN TABLE IN SQL
+
+    for key in keys_write_design_to_sql
+        sql_create_or_append_table_from_df!(
+            get(dict_dbs, key, nothing),
+            df_design_inputs,
+            "DESIGN"
+        )
     end
 
 
