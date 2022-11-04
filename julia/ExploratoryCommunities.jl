@@ -1,0 +1,1560 @@
+"""
+# Exported Names
+
+`build_basic_sf_group_design_table`
+`build_experimental_design`
+`calculate_metric_esi`
+`calculate_metric_uom`
+`calculate_metrics`
+`call_block_target_overlay_fractions`
+`get_lhc_sample`
+`get_lhs_table`
+`get_metric_path_from_dict`
+`get_target_overlay_metrics`
+`get_valid_metrics`
+
+
+# Information
+
+ExploratoryCommunities allows users to conduct analytises in support of COI identification, including:
+
+    * LHC-driven calibration to target/empirical communities based on different available metrics, which include:
+        . Average Overlap Fraction (compares area of overlap of a tile overlayed against a target with the area of the tile, weighting this ratio for all tiles that overlap the target by the fraction of the overlap's area out of the target's total area)
+        . Available metrics Effective Splits Index (`:ESI`)  (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information about `:ESI`)
+        . Uncertainty of Membership (`:UOM`) metrics (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information about `:UOM`)
+    * Calculation of `:ESI` and `:UOM` metrics for districting plans against generated COI maps
+    * Parameter exploration over community detection and edge weight parameters
+
+
+"""
+module ExploratoryCommunities
+
+# load required modules
+using CensusGeoFunctions
+using DataFrames
+using DataStructures
+using iGraphCInterfaces
+using LatinHypercubeSampling
+using LinearAlgebra
+using SimilarityFieldObjects
+using SimilarityFunctions
+using SparseArrays
+using SupportFunctions
+using SQLFunctions
+using SQLite
+
+# export functions and structures
+export build_basic_sf_group_design_table
+export build_experimental_design
+export build_vertex_assignment_table
+export calculate_metric_esi
+export calculate_metric_uom
+export calculate_metrics
+export call_block_target_overlay_fractions
+export get_lhc_sample
+export get_lhs_table
+export get_metric_path_from_dict
+export get_target_overlay_metrics
+export get_valid_metrics
+export iterate_design
+
+
+
+##########################
+###                    ###
+###    BUILD MODULE    ###
+###                    ###
+##########################
+
+"""
+
+Build basic design table for similarity field groups: all == 1, then kroenicker delta_{ij} for i, j in 1:n_sf_groups
+
+# Constructors
+
+```
+build_basic_sf_group_design_table(
+    similarity_fields::SimilarityFields;
+    field_prepend::Union{String, Nothing, Symbol} = nothing
+)
+```
+
+# Function Arguments
+
+- `similarity_fields`: SimilarityFields object containing information on similarity fields and associated groupings
+
+# Keyword Arguments
+
+- `field_prepend`: string to prepend to output fields by similarity field group
+    * If `nothing` (default), uses `similarity_fields.attribute_similarity_fields_group_id.key`
+
+"""
+function build_basic_sf_group_design_table(
+    similarity_fields::SimilarityFields;
+    field_prepend::Union{String, Nothing, Symbol} = nothing
+)
+    # some initialization
+    all_groups = similarity_fields.attribute_similarity_fields_group_id.key_values
+    field_prepend = isa(field_prepend, Nothing) ? String(similarity_fields.attribute_similarity_fields_group_id.key) : String(field_prepend)
+
+    # build data
+    m = Matrix(I(length(all_groups)))
+    m = vcat(ones(1, length(all_groups)), m)
+    fields = [Symbol("$(field_prepend)_$(x)") for x in all_groups]
+    # data frame + output dictionary mapping fields to the group
+    m = DataFrame(m, fields)
+    dict_fields_to_group = Dict(zip(fields, all_groups))
+
+    return dict_fields_to_group, m
+end
+
+
+
+"""
+
+Build an experimental design to use to generate different community configurations.
+
+# Constructors
+
+```
+build_experimental_design(
+    similarity_fields::SimilarityFields,
+    n_lhs::Int64,
+    dict_additional_parameters::Dict{Symbol, Tuple},
+    vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
+    dict_group_weight_bounds::Union{Dict{Symbol, Tuple{Float64, Float64}}, Dict{Symbol, Tuple{Int64, Int64}}, Nothing} = nothing,
+    field_design_key = :primary_id
+)
+```
+
+# Function Arguments
+
+- `similarity_fields`: SimilarityFields object containing information on similarity fields and associated groupings
+- `n_lhs`: number of lhs samples to generate for each element of `vec_frac_at_max`
+- `dict_additional_parameters`: dictionary with additional parameters to sample. Takes the following structure:
+
+    ```
+    dict_additional_parameters = Dict{Symbol, Tuple}(
+        :parameter_1 => (min, nominal, max),
+        :parameter_2 => (min, nominal, max),
+        ...
+    )
+    ```
+
+- `vec_frac_at_max`: Vector that specifies the fraction of samples that can meet the maximum allowable value.
+    * If [0.0], returns a standard set of trials that vary between 0.0 and `max_val` (Default)
+    * A value of [0.0, 0.5] will produce `n` trials for each set (resulting in 2n trials);
+        * In the first set, E[% of trials == max_bound] = 0 (contained within interval)
+        * In the second set, E[% of trials == max_bound] = 50%
+    * Entering [1] in the vector will result in a single row with all values at the max
+
+# Keyword Arguments
+
+- `dict_group_weights`: optional dictionary mapping input groups to sampling bounds.
+    * If `Nothing`, defaults to (0.0, 1.0) for all sample groups.
+    * Groups not defined in `dict_group_weights` default to (0.0, 1.0)
+- `field_design_key`: field to use as the primary key
+- `gen_lhs`: integer parameter passed to LHCoptim as `gen = gen_lhs`
+"""
+function build_experimental_design(
+    similarity_fields::SimilarityFields,
+    n_lhs::Int64,
+    dict_additional_parameters::Dict{Symbol, Tuple},
+    vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
+    dict_group_weight_bounds::Union{Dict{Int64, Tuple{Float64, Float64}}, Dict{Int64, Tuple{Int64, Int64}}, Nothing} = nothing,
+    field_design_key::Symbol = :primary_id,
+    gen_lhs::Int64 = 10
+)
+
+    # check input dictionary
+    keys_ap_drop = Vector{Symbol}()
+    for k in keys(dict_additional_parameters)
+        tup = dict_additional_parameters[k]
+        if !((length(tup) == 3) & isa(tup, Tuple))
+            push!(keys_ap_drop, k)
+        elseif (tup[2] < tup[1]) | (tup[2] > tup[3]) | (tup[3] < tup[1])
+            push!(keys_ap_drop, k)
+        end
+    end
+    keys_ap_keep = setdiff(collect(keys(dict_additional_parameters)), keys_ap_drop)
+
+    # build some maps for the design
+    dict_design_fields_to_group, df_design = build_basic_sf_group_design_table(similarity_fields)
+    fields_design_group_weights = sort(collect(keys(dict_design_fields_to_group)))
+    fields_ord = names(df_design)
+    fields_ord_sym = Symbol.(fields_ord)
+    groups_ord = get.((dict_design_fields_to_group, ), fields_ord_sym, 0)
+
+    # initialize weight bounds dictionary
+    dict_bounds_min = get(similarity_fields.attribute_similarity_fields_group_id.field_maps, "$(similarity_fields.attribute_similarity_fields_group_id.key)_to_weight_range_min", nothing)
+    dict_bounds_max = get(similarity_fields.attribute_similarity_fields_group_id.field_maps, "$(similarity_fields.attribute_similarity_fields_group_id.key)_to_weight_range_max", nothing)
+    bounds_base = zip(
+        get.((dict_bounds_min, ), groups_ord, 0.0),
+        get.((dict_bounds_max, ), groups_ord, 1.0)
+    ) |> collect
+    dict_field_bounds = Dict{Symbol, Tuple{Float64, Float64}}(zip(fields_ord_sym, bounds_base))
+    # map the groups to field names and update field bounds
+    if !isa(dict_group_weight_bounds, Nothing)
+        dict_group_to_design_fields = build_dict_inverse(dict_design_fields_to_group)
+        for k in keys(dict_group_weight_bounds)
+            fld = get(dict_group_to_design_fields, k, nothing)
+            if !isa(fld, Nothing)
+                dict_field_bounds[fld] = get(dict_group_weight_bounds, k, nothing)
+            end
+        end
+    end
+
+    # add nominal values and bounds
+    for key in sort(keys_ap_keep)
+        tup = get(dict_additional_parameters, key, (0.0, 0.5, 1.0))
+        #tup = isa(tup, Nothing) ? (0.0, 0.5, 1.0) : tup
+        df_design[!, key] .= tup[2]
+        # get bounds and update dictionary and fields
+        bounds = (Float64(tup[1]), Float64(tup[3]))
+        merge!(dict_field_bounds, Dict(key => bounds))
+        push!(fields_ord, String(key))
+    end
+
+    # get min/max for all sample fields
+    vec_min_lhs_bounds, vec_max_lhs_bounds = zip(
+        get.((dict_field_bounds, ), Symbol.(names(df_design)), ((0.0, 1.0), ))...
+    ) |> collect
+
+    # append the exploratory component HEREHERE
+    df_design_append = get_lhs_table(
+        n_lhs,
+        names(df_design),
+        vec_frac_at_max;
+        gen = gen_lhs,
+        min_val = collect(vec_min_lhs_bounds),
+        max_val = collect(vec_max_lhs_bounds)
+    )
+    df_design = vcat(df_design, df_design_append)
+
+    # add the key and order output
+    df_design[!, field_design_key] = 0:(nrow(df_design) - 1)
+    fields_ord = [[String(field_design_key)]; fields_ord]
+    select!(df_design, Symbol.(fields_ord))
+
+    return df_design
+end
+
+
+
+"""
+Build a table that assigns a vertex to a community or district
+
+# Constructs
+
+```
+build_vertex_assignment_table(
+    graph::Graph,
+    vec_membership::Vector{Int64},
+    geodata::CensusStateGeoDataset,
+    district_id_prepend::Symbol;
+    n_digits_display_district::Union{Int64, Nothing} = nothing
+    field_district::Symbol = :DISTRICT
+)
+```
+
+# Function Arguments
+
+- `graph`: Graph object to use for finding vertices
+- `vec_membership`: vector of vertex membership indices (Int64)
+- `geodata`: `CensusStateGeoDataset` used to rename vertex indices
+- `df_geo_cw`: Crosswalk used to map different census levels
+- `district_id_prepend`: Symbol to prepend to formatted integer indices to name districts
+
+
+# Keyword Arguments
+
+- `n_digits_display_district`: Number of digits to use to display a district
+    * If `nothing`, infers from membership vector
+- `field_district`: field name for districts
+
+"""
+function build_vertex_assignment_table(
+    graph::Graph,
+    vec_membership::Vector{Int64},
+    geodata::CensusStateGeoDataset,
+    df_geo_cw::DataFrame,
+    district_id_prepend::Symbol;
+    n_digits_display_district::Union{Int64, Nothing} = nothing,
+    field_district::Symbol = :DISTRICT
+)
+
+    n_digits_display_district = isa(n_digits_display_district, Nothing) ? Int64(ceil(log(10, maximum(vec_membership)))) : n_digits_display_district
+
+    # build block-assignment file
+    df_vat = copy(graph.vertices)
+    df_vat[!, field_district] = "$(district_id_prepend)-".*clean_geo_id.(vec_membership, n_digits_display_district);
+    df_vat[!, graph.field_vertex_name] = clean_geo_id.(df_vat[!, graph.field_vertex_name], geodata.attribute_table_geo_level.field_maps["geo_level_to_fips_code_length"][geodata.geo_level])
+
+    if geodata.geo_level != "block"
+        field_extract = Symbol(uppercase("$(geodata.key_geo)_$(geodata.geo_level)"))
+        rename!(df_vat, graph.field_vertex_name => field_extract);
+        df_vat = leftjoin(df_geo_cw[:, [geodata.key_geo, field_extract]], df_vat[:, [field_extract, :DISTRICT]], on = [field_extract])
+        select!(df_vat, Not([field_extract]))
+    else
+        rename!(df_vat, graph.field_vertex_name => Symbol(geodata.key_geo))
+    end
+    select!(df_vat, Not(:vertex_id))
+
+    return df_vat
+end
+
+
+
+"""
+Calculate various metrics across the same "area" inputs (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information) for multiple input components characterizing a tessellation and targets.
+
+Calls the following functions:
+    * `calcalate_metric_esi`
+    * `calculate_metric_uom`
+
+
+# Constructs
+
+```
+calculate_metrics(
+    df::DataFrame,
+    metrics::Vector{Symbol},
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :FRAC_SQUARED,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+```
+
+# Function Arguments
+- `df`: input dataframe used to calculate UOM
+- `metrics`: metrics to calculate. Acceptable entries include:
+`   * `:ESI`: Effective Splits Index
+    * `:UOM`: Uncertainty of Membership
+- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
+- `fields_area_tile`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each tile (or district) feature
+- `field_id_overlay`: key for overlay features
+- `field_id_target`: key for target features
+
+
+# Keyword Arguments
+
+- `dict_fields_metric`: Dictionary mapping a metric symbol to field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend applicable metric abbreviation to `fields_area_target`
+    * Takes the form of
+
+    ```
+    dict_fields_metric = Dict{Symbol, Vector{Symbol}}(
+        :ESI => Vector{Symbol}([:esi_output_field_1, :esi_output_field_2...]),
+        :UOM => ...
+        ...
+        :metric => nothing
+    )
+    ```
+
+    * If the value associated with `:metric` is nothing (i.e., `:metric => nothing`), or the metric `:metric` is not included in dictionary's keys, then it will default to the naming convention default associated with the metric calculation function.
+
+"""
+function calculate_metrics(
+    df_metric_inputs::DataFrame,
+    metrics::Vector{Symbol},
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    fields_area_tile::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    dict_fields_metric::Dict{Symbol, Union{Vector{Symbol}, Nothing}} = Dict{Symbol, Union{Vector{Symbol}, Nothing}}()
+)
+
+    ##  CALCULATE METRICS AND JOIN ITERATIVELY
+
+    # check metrics
+    metrics_clean = get_valid_metrics(metrics)
+    isa(metrics_clean, Nothing) ? (return nothing) : nothing
+    # initialize output data frame
+    df_metrics = nothing
+
+    # Average Area Overlap
+    if (:AOTR in metrics_clean)
+
+        fields_metric_aotr = get(dict_fields_metric, :AOTR, nothing)
+
+        df_esi = calculate_metric_aotr(
+            df_metric_inputs,
+            fields_area_overlaying_target,
+            fields_area_target,
+            fields_area_tile,
+            field_id_overlay,
+            field_id_target;
+            fields_metric = fields_metric_aotr
+        )
+        df_metrics = isa(df_metrics, Nothing) ? df_esi : df_metrics
+    end
+
+    # Effective Splits Index
+    if (:ESI in metrics_clean)
+
+        fields_metric_esi = get(dict_fields_metric, :ESI, nothing)
+
+        df_esi = calculate_metric_esi(
+            df_metric_inputs,
+            fields_area_overlaying_target,
+            fields_area_target,
+            field_id_overlay,
+            field_id_target;
+            fields_metric = fields_metric_esi
+        )
+
+        df_metrics = isa(df_metrics, Nothing) ? df_esi : innerjoin(df_metrics, df_esi, on = [field_id_target])
+    end
+
+    # Uncertainty of Membership
+    if (:UOM in metrics_clean)
+        fields_metric_uom = get(dict_fields_metric, :UOM, nothing)
+
+        df_uom = calculate_metric_uom(
+            df_metric_inputs,
+            fields_area_overlaying_target,
+            fields_area_target,
+            field_id_overlay,
+            field_id_target;
+            fields_metric = fields_metric_uom
+        )
+
+        df_metrics = isa(df_metrics, Nothing) ? df_uom : innerjoin(df_metrics, df_uom, on = [field_id_target])
+    end
+
+    return df_metrics
+end
+
+
+
+"""
+Calculate the Average Overlap Fraction metric for multiple input components characterizing a tessellation and targets.
+
+# Constructs
+
+```
+calculate_metric_aotr(
+    df::DataFrame,
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    fields_area_tile::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :WEIGHTED_RATIO,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+```
+
+# Function Arguments
+- `df`: input dataframe used to calculate AOTR
+- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
+- `fields_area_tile`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each tile (or district) feature
+- `field_id_overlay`: key for overlay features
+- `field_id_target`: key for target features
+
+
+# Keyword Arguments
+
+- `field_appendage`: Internal use variable for intermediate calculations. Should only be changed from `:WEIGHTED_RATIO` if known conflicts exist with other fields.
+- `fields_metric`: Field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend `ESI_` to `fields_area_target`
+
+"""
+function calculate_metric_aotr(
+    df::DataFrame,
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    fields_area_tile::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :WEIGHTED_RATIO,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+    # check field specifiations
+    field_metric_prepend = "AOTR_"
+    fields_metric = isa(fields_metric, Nothing) ? Symbol.(field_metric_prepend.*(String.(fields_area_target))) : fields_metric
+    if !(length(Set([length(fields_area_overlaying_target), length(fields_area_target), length(fields_metric)])) == 1)
+        @error("Error in calculate_esi: invalid specification of fields_area_overlaying_target, fields_area_target, and fields_metric. These inputs should all have the same length. Check input vectors.")
+        return nothing
+    end
+
+    # get base components
+    mat_area_components = Array(df[:, fields_area_overlaying_target])
+    mat_area_target = Array(df[:, fields_area_target])
+    mat_area_tile = Array(df[:, fields_area_tile])
+    # mat_fracs_target gives summation weights (over each tile that intersects that target), while mat_ratios_tile gives the measure, the ratio of each intersecting tile to the target.
+    # note that this metric makes sense only when combined with others, like ESI/UOM
+    mat_fracs_target = mat_area_components./mat_area_target
+    mat_ratios_tile = mat_area_tile./mat_area_target
+
+    # set new fields, build a dictionary mapping, and build a dataframe
+    fields_new = Symbol.(String.(fields_area_overlaying_target).*"_$(field_appendage)")
+    df_agg = copy(df[!, [field_id_target]])
+    df_agg = hcat(df_agg, DataFrame(mat_fracs_target.*mat_ratios_tile, fields_metric))
+
+    # aggregate and calculate final metric
+    df_agg = aggregate_df_by_grouping(df_agg, fields_metric)
+    select!(df_agg, [[field_id_target]; fields_metric])
+
+    return df_agg
+end
+
+
+
+"""
+Calculate the Effective Splits Index metric (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information) for multiple input components characterizing a tessellation and targets.
+
+# Constructs
+
+```
+calculate_metric_esi(
+    df::DataFrame,
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :FRAC_SQUARED,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+```
+
+# Function Arguments
+- `df`: input dataframe used to calculate ESI
+- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
+- `field_id_overlay`: key for overlay features
+- `field_id_target`: key for target features
+
+
+# Keyword Arguments
+
+- `field_appendage`: Internal use variable for intermediate calculations. Should only be changed from `:FRAC_SQUARED` if known conflicts exist with other fields.
+- `fields_metric`: Field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend `ESI_` to `fields_area_target`
+
+"""
+function calculate_metric_esi(
+    df::DataFrame,
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :FRAC_SQUARED,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+    # check field specifiations
+    field_metric_prepend = "ESI_"
+    fields_metric = isa(fields_metric, Nothing) ? Symbol.(field_metric_prepend.*(String.(fields_area_target))) : fields_metric
+    if !(length(Set([length(fields_area_overlaying_target), length(fields_area_target), length(fields_metric)])) == 1)
+        @error("Error in calculate_esi: invalid specification of fields_area_overlaying_target, fields_area_target, and fields_metric. These inputs should all have the same length. Check input vectors.")
+        return nothing
+    end
+
+    # get base components
+    mat_area_components = Array(df[:, fields_area_overlaying_target])
+    mat_area_target = Array(df[:, fields_area_target])
+    mat_fracs = mat_area_components./mat_area_target
+
+    # set new fields, build a dictionary mapping, and build a dataframe
+    fields_new = Symbol.(String.(fields_area_overlaying_target).*"_$(field_appendage)")
+    df_agg = copy(df[!, [field_id_target]])
+    df_agg = hcat(df_agg, DataFrame(mat_fracs.^2, fields_new))
+
+    # aggregate and calculate final metric
+    df_agg = aggregate_df_by_grouping(df_agg, fields_new)
+    mat_metric = Array(1 ./df_agg[:, fields_new] .- 1)
+    df_agg = hcat(df_agg, DataFrame(mat_metric, fields_metric))
+    select!(df_agg, [[field_id_target]; fields_metric])
+
+    return df_agg
+end
+
+
+
+"""
+Calculate the Uncertainty of Membership metric (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information) for multiple input components characterizing a tessellation and targets.
+
+# Constructs
+
+```
+calculate_metric_uom(
+    df::DataFrame,
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :FRAC_SQUARED,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+```
+
+
+# Function Arguments
+- `df`: input dataframe used to calculate UOM
+- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
+- `field_id_overlay`: key for overlay features
+- `field_id_target`: key for target features
+
+
+# Keyword Arguments
+
+- `field_appendage`: Internal use variable for intermediate calculations. Should only be changed from `:UNCERTAINTY_BIT` if known conflicts exist with other fields.
+- `fields_metric`: Field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend `UOM_` to `fields_area_target`
+
+"""
+function calculate_metric_uom(
+    df::DataFrame,
+    fields_area_overlaying_target::Vector{Symbol},
+    fields_area_target::Vector{Symbol},
+    field_id_overlay::Symbol,
+    field_id_target::Symbol;
+    field_appendage::Symbol = :UNCERTAINTY_BIT,
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+)
+    # check field specifiations
+    field_metric_prepend = "UOM_"
+    fields_metric = isa(fields_metric, Nothing) ? Symbol.(field_metric_prepend.*(String.(fields_area_target))) : fields_metric
+    if !(length(Set([length(fields_area_overlaying_target), length(fields_area_target), length(fields_metric)])) == 1)
+        @error("Error in calculate_esi: invalid specification of fields_area_overlaying_target, fields_area_target, and fields_metric. These inputs should all have the same length. Check input vectors.")
+        return nothing
+    end
+
+    # get base components
+    mat_area_components = Array(df[:, fields_area_overlaying_target])
+    mat_area_target = Array(df[:, fields_area_target])
+    mat_fracs = mat_area_components./mat_area_target
+    mat_log = log.((2, ), mat_fracs)
+    # get components and replace NaNs with 0 (occur with near-0 areas)
+    mat_log_components = replace(-1*mat_fracs.*mat_log, NaN => 0.0)
+
+    # set new fields, build a dictionary mapping, and build a dataframe
+    fields_new = Symbol.(String.(fields_area_overlaying_target).*"_$(field_appendage)")
+    df_agg = copy(df[!, [field_id_target]])
+    df_agg = hcat(df_agg, DataFrame(mat_log_components, fields_metric))
+
+    # aggregate and calculate final metric
+    df_agg = aggregate_df_by_grouping(df_agg, fields_metric)
+    select!(df_agg, [[field_id_target]; fields_metric])
+
+    return df_agg
+end
+
+
+
+"""
+Call Python to calculate Census tessellation overlays and fraction of each tile within a given target (targets may be COIs)
+
+# Constructs
+
+```
+call_block_target_overlay_fractions(
+    geodata::CensusStateGeoDataset,
+    dir_py::String,
+    dir_shp::String,
+    fp_out::Union{String, Nothing},
+    fp_targets::Union{String, Nothing},
+    key_targets::Symbol;
+    fn_py::String = "get_tessellation_target_overlays.py",
+    geo_level_tessellation::String = "block",
+    projection_crs_areas::Union{String, Nothing} = nothing,
+    read_existing_output::Bool = false
+)
+```
+
+# Function Arguments
+
+- `geodata`: `CensusStateGeoDataset` describing a state
+- `dir_py`: location of python script fn_py to call
+- `dir_shp`: download location for shapefiles and Census data
+- `fp_out`: file path to save output to
+- `fp_targets`: file path of geo data containing target features
+- `key_target`: field in fp_targets dataset containing the key to identify target features
+
+# Keyword Arguments
+
+- `fn_py`: name of python script used to generate tessellation/target overlays
+- `geo_level_tessellation`: Census geo level (tessellation) to use to calculate overlays
+    * `"block"`
+    * `"block_group"`
+    * `"tract"`
+- `projection_crs_areas`: optional string to pass to Python for calculating areas. If `nothing`, defaults to python default.
+- `read_existing_output`: set to `true` to read data from the file at `fp_out` if it already exists. Default is `false`
+"""
+function call_block_target_overlay_fractions(
+    geodata::CensusStateGeoDataset,
+    dir_py::String,
+    dir_shp::String,
+    fp_out::Union{String, Nothing},
+    fp_targets::Union{String, Nothing},
+    key_targets::Symbol;
+    field_geoid_output::Union{Symbol, Nothing} = nothing,
+    fn_py::String = "get_tessellation_target_overlays.py",
+    geo_level_tessellation::String = "block",
+    projection_crs_areas::Union{String, Nothing} = nothing,
+    read_existing_output::Bool = false
+)
+
+    ##  CHECKS
+
+    # script location
+    fp_script = check_path(joinpath(dir_py, fn_py), false)
+    if fp_script == ""
+        @error("Error in get_block_target_overlay_fractions: Path to python script $(fp_script) not found.")
+        return nothing
+    end
+
+    # output path
+    dir_out = dirname(fp_out)
+    ispath(dir_out) ? nothing : mkdir(dir_out)
+    # set file path for areas (based on tessellation_overlays.py)
+    fp_out_areas = replace(fp_out, ".csv" => "_tessellation_areas.csv")
+    # datatype dictionary - ensure that geoid is set to a string
+    field_geoid_output = isa(field_geoid_output, Nothing) ? geodata.key_geo_by_year : field_geoid_output
+    dict_dtype = Dict{Symbol, DataType}(field_geoid_output => String)
+
+    if read_existing_output & ispath(fp_out) & ispath(fp_out_areas)
+        df_return = read_csv(fp_out, true; dtypes = dict_dtype)
+        df_return_areas = read_csv(fp_out_areas, true; dtypes = dict_dtype)
+        return df_return, df_return_areas
+    end
+
+    # target path
+    fp_targets = check_path(fp_targets, false)
+    valid_geodata_extensions = [".geojson", ".shp"]
+    if fp_targets == ""
+        @error("Error in get_block_target_overlay_fractions: Path to target feature geo data $(fp_targets) not found.")
+        return nothing
+    elseif !any(endswith.((fp_targets, ), valid_geodata_extensions))
+        valid_vals = print_valid_values(valid_geodata_extensions)
+        @error("Error in get_block_target_overlay_fractions: Invalid target geo data type found in target features file $(basename(fp_targets)). Valid values are $(valid_vals).")
+        return nothing
+    end
+
+    # geodata and level specification
+    check_valid_values!([geo_level_tessellation], collect(keys(geodata.dict_geo_repl)))
+    if geodata.geo_level == geo_level_tessellation
+        geodata_tmp = geodata
+    else
+        # use block-level
+        geodata_tmp = CensusStateGeoDataset(
+            geodata.state_abv,
+            geodata.census_year,
+            geo_level_tessellation,
+            geodata.df_census_reference,
+            geodata.attribute_table_geo_level
+        )
+    end
+
+
+    ##  GET PATHS AND EXECUTE
+
+    # get tessellation data
+    fp_tessellation = geodata_tmp.get_state_data!(:tiger_line, dir_shp)
+    fp_tessellation = joinpath(fp_tessellation, "$(geodata.filename_tigerline_base).shp")
+
+    # setup projection string
+    proj_str = isa(projection_crs_areas, Nothing) ? "" : " --projection-area $(projection_crs_areas)"
+    # get command
+    comm = `python "$(fp_script)" --path-tessellation "$(fp_tessellation)" --path-targets "$(fp_targets)" --path-output "$(fp_out)" --field-key-targets $(key_targets) --field-key-tessellation "$(geodata_tmp.key_geo_by_year)"$(proj_str)`
+    df_return = nothing
+
+    @info("Trying to run command $(comm)...")
+    try
+        ret = run(comm)
+        @info("Command successfully executed with return value `$(ret)`. Reading output files...")
+        df_return = read_csv(fp_out, true; dtypes = dict_dtype)
+        df_return_areas = read_csv(fp_out_areas, true; dtypes = dict_dtype)
+    catch e
+        @error("Error executing $(basename(fp_script)) in get_block_target_overlay_fractions--Python returned the following error:\n\t$(e)")
+    end
+
+    return df_return, df_return_areas
+end
+
+
+
+"""
+Build n x d Latin Hypercube Sample
+
+# Constructs
+
+```
+get_lhc_sample(
+    n::Int,
+    d::Int;
+    vec_intervals = nothing,
+    gen = 100
+)
+```
+
+# Function Arguments
+
+- `n`: number of samples
+- `d`: number of dimensions
+
+# Keyword Arguments
+
+- `vec_intervals`: vector of length d giving transformation bounds (a, b) for each dimension.
+- `gen`: number of generations to use for optimal LHS.
+"""
+function get_lhc_sample(
+    n::Int64,
+    d::Int64;
+    vec_intervals::Union{Vector{Tuple{Float64, Float64}}, Nothing} = nothing,
+    gen::Int64 = 100
+)
+    vec_default = [(0, 1) for x in 1:d]
+    vec_intervals = isa(vec_intervals, Nothing) ? vec_default : vec_intervals
+    if length(vec_intervals) != d
+        @error("Error in lhs_design: invalid length of vec_intervals $(length(vec_intervals)); the vector should have $(d) elements. Setting to default...")
+        vec_intervals = vec_default
+    end
+
+    lhs_info = LHCoptim(n, d, gen)
+    scaled_plan = scaleLHC(lhs_info[1], vec_intervals)
+
+    return scaled_plan
+end
+
+
+
+"""
+
+Get LHS table used in exploring over weights. Allows the specification of a multiple "fraction of lhs samples at max" to represent full allocation across multiple dimensions
+
+# Constructs
+
+```
+get_lhs_table(
+    n::Int64,
+    var_names::Union{Vector{String}, Vector{Symbol}},
+    vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
+    max_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 1.0,
+    min_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 0.0
+)
+```
+
+# Function Arguments
+
+- `n`: number of samples to generate for each element in vec_frac_at_max
+- `var_names`: names of dimensions to generate samples for. Used to name output dataframe
+- `vec_frac_at_max`: Vector that specifies the fraction of samples that can meet the maximum allowable value.
+    * If [0.0], returns a standard set of trials that vary between 0.0 and `max_val` (Default)
+    * A value of [0.0, 0.5] will produce `n` trials for each set (resulting in 2n trials);
+        * In the first set, E[% of trials == max_bound] = 0 (contained within interval)
+        * In the second set, E[% of trials == max_bound] = 50%
+    * `Entering` [1] in the vector will result in a single row with all values at the max
+
+# Keyword Arguments
+
+- `max_val`: maximum value for each sample to take.
+    * Enter as a number to apply the same upper bound to all dimensions
+    * Enter as a vector with the same length as `var_names` to apply a unique upper bound to each dimension
+- `min_val`: minimum value for each sample to take.
+    * Enter as a number to apply the same lower bound to all dimensions
+    * Enter as a vector with the same length as `var_names` to apply a unique lower bound to each dimension
+
+"""
+function get_lhs_table(
+    n::Int64,
+    var_names::Union{Vector{String}, Vector{Symbol}},
+    vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
+    gen::Int64 = 10,
+    max_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 1.0,
+    min_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 0.0
+)
+
+    d = length(var_names)
+    # check min vec
+    m_0 = !isa(min_val, Vector) ? min_val*ones(d) : min_val
+    if length(m_0) != d
+        @info("Note: invalid length $(length(m_0)) of min_val found in get_lhs_table. The vector should have length $(d). Setting equal to first value...")
+        m_0 = m_0*ones(d)
+    end
+    # check max vec
+    m_1 = !isa(max_val, Vector) ? max_val*ones(d) : max_val
+    if length(m_1) != d
+        @info("Note: invalid length $(length(m_1)) of max_val found in get_lhs_table. The vector should have length $(d). Setting equal to first value...")
+        m_1 = m_1*ones(d)
+    end
+
+    # initialize output matrix and loop to add lhs
+    mat_lhs_all = zeros(length(vec_frac_at_max)*n, d)
+    for frac_at_max in enumerate(vec_frac_at_max)
+
+        i, frac_at_max = frac_at_max
+        frac_at_max = bound_value(frac_at_max, (0.0, 1.0))
+
+        ind = (i - 1)*n
+        if frac_at_max < 1
+
+            vec_intervals = collect(zip(m_0, m_1./(1 - frac_at_max)))
+            vec_bounds = collect(zip(m_0, m_1))
+
+            # get sample and overwrite
+            mat_lhs = get_lhc_sample(n, d; vec_intervals = vec_intervals)
+            mat_lhs_all[(ind + 1):(ind + n), :] = bound_value(mat_lhs, vec_bounds)
+
+        elseif frac_at_max == 1
+            mat_lhs_all[ind + 1, :] = m_1
+        end
+    end
+
+    # filter to drop all 0s
+    sums_row = sum.(eachrow(mat_lhs_all))
+    inds_keep = findall(x -> (x > 0), sums_row)
+    mat_lhs_all = mat_lhs_all[inds_keep, :]
+
+    mat_lhs_all = DataFrame(mat_lhs_all, Symbol.(var_names))
+
+    return mat_lhs_all
+
+end
+
+
+
+"""
+Support function for iterate_design(). Check the specification of dict_return_type
+
+# Constructs
+
+```
+get_metric_path_from_dict(
+    dict_return_types::Dict{Symbol, Union{String, Nothing}},
+    key::Symbol
+)
+```
+
+# Function Arguments
+
+- `dict_return_types`: dictionary of return types to use in iterate_design
+- `key`: key to check in the dictionary
+
+# Returns
+
+Returns a tuple of the form
+
+```
+(return_type, fp_write)
+```
+
+where:
+
+- `return_type`: type of return. Valid outputs are:
+    * `nothing`: returned if invalid key is entered or invalid path/path type is entered
+    * `CSV`: CSV file
+    * `SQLite`: SQLite database path
+    * `DataFrame`: in-memory dataframe
+- `fp_write`: path to write output to. Valid output types are:
+    * `String`: returns path to file if `return_type in [CSV, SQLite]`
+    * `Nothing`: returns nothing otherwise
+"""
+function get_metric_path_from_dict(
+    dict_return_types::Dict{Symbol, Union{String, Nothing}},
+    key::Symbol
+)
+    # check specification
+    rt_path = get(dict_return_types, key, "")
+
+    if isa(rt_path, String)
+        if (rt_path === "")
+            return_type = nothing
+            fp_write = nothing
+        else
+            if endswith(rt_path, ".csv")
+                return_type = :CSV
+            elseif (endswith(rt_path, ".sqlite") | endswith(rt_path, ".db"))
+                return_type = :SQLite
+            else
+                return_type = nothing
+            end
+
+            fp_write = isa(return_type, Nothing) ? nothing : rt_path
+        end
+    else
+        return_type = :DataFrame
+        fp_write = nothing
+    end
+
+    return (return_type, fp_write)
+end
+
+
+
+"""
+
+Calculate metrics for a tessellation district configuration (e.g., Census block assignment file) and target polygons (e.g., empirical communities)
+
+# Constructs
+
+
+# Function Arguments
+
+- `df_districts_by_tiles`: `DataFrame` containing tessellation ids (e.g., `GEOID20`) and district assignments
+- `df_population`: `DataFrame` containing tessellation id and population fields used to return population-based metrics
+- `df_target_tile_overlays`: `DataFrame`
+- `df_tessellation_areas`: `DataFrame` containing comparable (same projection as `df_target_tile_overlays`) areas for all tessellation elements
+- `geodata`: `CensusStateGeoDataset` containing keys and methods for accessing data
+- `field_id_target`: field used to identify features in the target polygon (e.g., unique ID for empirical communities in calibration mode)
+- `fields_population`: Vector containing population fields in df_population to use to calculate population-based metrics (calculates metric for each field)
+
+
+# Keyword Arguments
+
+- `field_district`: field in `df_districts_by_tiles` used to identify district membership for each tessellation tile
+- `field_geoid_area`: GEOID field used in `df_tessellation_areas`. If `nothing`, defaults to `geodata.geo_key_by_year`
+- `field_geoid_pop`: GEOID field used in `df_population`. If `nothing`, defaults to `geodata.geo_key`
+- `field_overlay_fraction`: Field used to identify the fraction of each tile that lies within the target feature.
+- `metrics_return`: Metrics to calculate for districts over targets. See [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information.
+    * `AOTR`: Average Overlap Tile Ratio
+    * `:ESI`: Effective Splits Index
+    * `:UOM`: Uncertainty of Membership (binary Shannon Entropy)
+- `regex_area_overlay`: Regular expression used to identify the area field in `df_target_tile_overlays`. This is used to derive area fields in `df_target_tile_overlays` and `df_tessellation_areas`.
+"""
+function get_target_overlay_metrics(
+    df_districts_by_tiles::DataFrame,
+    df_population::Union{DataFrame, Nothing},
+    df_target_tile_overlays::DataFrame,
+    df_tessellation_areas::Union{DataFrame, Nothing},
+    geodata::CensusStateGeoDataset,
+    field_id_target::Symbol,
+    fields_population::Vector{Symbol};
+    field_district::Symbol = :DISTRICT,
+    field_geoid_area::Union{Symbol, Nothing} = nothing,
+    field_geoid_pop::Union{Symbol, Nothing} = nothing,
+    field_overlay_fraction::Symbol = :FRAC_TESSELLATION,
+    metrics_return::Union{Vector{Symbol}, Nothing} = nothing,
+    regex_area_overlay::Regex = r"AREA_(.+)_OVERLAY$"
+)
+
+    metrics_return = isa(metrics_return, Nothing) ? [:AOTR, :ESI, :UOM] : metrics_return
+
+    ##  CHECKS AND INITIALIZATION
+
+    field_geoid_area = isa(field_geoid_area, Nothing) ? geodata.key_geo_by_year : field_geoid_area
+    field_geoid_pop = isa(field_geoid_pop, Nothing) ? geodata.key_geo : field_geoid_pop
+    field_area_overlay, projection_name = get_match_field_from_df_columns(df_target_tile_overlays, regex_area_overlay)
+    field_area_base = Symbol("AREA_$(projection_name)")
+    field_area_overlay = Symbol(field_area_overlay)
+    # include population/areas?
+    include_area_q = isa(df_tessellation_areas, DataFrame)
+    include_pop_q = isa(df_population, DataFrame)
+    # initialize fields used for metrics and check metrics
+    fields_for_metrics = Vector{Symbol}([])
+    metrics_clean = get_valid_metrics(metrics_return)
+    isa(metrics_clean, Nothing) ? (return nothing) : nothing
+
+    # clean area dataframe
+    df_metric_components = nothing
+    if include_area_q
+        fields_ext_area = [field_geoid_area, field_area_base]
+        check_fields!(df_tessellation_areas, fields_ext_area)
+        df_area = rename(select(df_tessellation_areas, fields_ext_area), field_geoid_area => geodata.key_geo)
+
+        df_metric_components = isa(df_metric_components, Nothing) ? df_area : innerjoin(df_metric_components, df_area, on = [geodata.key_geo])
+        fields_for_metrics = [fields_for_metrics; [field_area_base]]
+    end
+    # population dataframe
+    if include_pop_q
+        fields_ext_pops = [[field_geoid_pop]; fields_population]
+        check_fields!(df_population, fields_ext_pops)
+        df_pops = rename(select(df_population, fields_ext_pops), field_geoid_pop => geodata.key_geo)
+
+        df_metric_components = isa(df_metric_components, Nothing) ? df_pops : innerjoin(df_metric_components, df_pops, on = [geodata.key_geo])
+        fields_for_metrics = [fields_for_metrics; fields_population]
+    end
+    # return nothing if pop&area are missing
+    if isa(df_metric_components, Nothing)
+        @info("Error in get_target_overlay_metrics: no valid population or area entries found. Returning nothing.")
+        return nothing
+    end
+
+
+    ##  BUILD DATASETS USED TO CALCULATE METRICS
+
+    # start with general analysis data
+    df_analysis = innerjoin(
+        rename(df_target_tile_overlays, geodata.key_geo_by_year => geodata.key_geo),
+        df_districts_by_tiles[:, [geodata.key_geo, :DISTRICT]],
+        on = [geodata.key_geo]
+    )
+    # add population and area
+    df_analysis = leftjoin(df_analysis, df_metric_components, on = [geodata.key_geo])
+    df_analysis = coalesce(df_analysis, 0)
+
+
+    ##  BUILD DISTRICT ATTRIBUTE TABLE AND MERGE BACK IN
+
+    df_attributes_district = Set(df_districts_by_tiles[:, field_district])
+    df_attributes_district = filter(x -> (x[field_district] in df_attributes_district), df_districts_by_tiles)
+    df_attributes_district = leftjoin(df_attributes_district, df_metric_components, on = [geodata.key_geo])
+    df_attributes_district = coalesce(df_attributes_district, 0)
+    select!(df_attributes_district, Not(geodata.key_geo))
+    # aggregate and merge back into analytical data frame
+    df_attributes_district = aggregate_df_by_grouping(df_attributes_district, fields_for_metrics; field_append = field_district)
+    df_analysis = leftjoin(df_analysis, df_attributes_district, on = [field_district])
+
+
+    ##  CALCULATE ESTIMATED TOTALS IN TARGET POLYGONS, DISTRICT POLYGONS, AND IN EACH TARGET/DISTRICT COMBINATION
+
+    # field names for by target (totals across target features) and by district in target (each overlay component)
+    dict_rnm_district_totals = Dict{Symbol, Symbol}()
+    dict_rnm_targ_totals = Dict{Symbol, Symbol}()
+    dict_rnm_targ_totals_by_district = Dict{Symbol, Symbol}()
+    fields_metric_by_district = Vector{Symbol}([])
+    fields_metric_by_target = Vector{Symbol}([])
+    fields_metric_by_district_in_target = Vector{Symbol}([])
+    # initialize output names - explicity about dict type specifically for "calculate_metrics"
+    dict_fields_metric = Dict{Symbol, Union{Nothing, Vector{Symbol}}}([(x, Vector{Symbol}([])) for x in metrics_clean])
+    # do some field/dictionary building
+    for field in fields_for_metrics
+        field_new = Symbol("$(field)_IN_TARGET")
+        df_analysis[!, field_new] = collect(df_analysis[!, field]).*collect(df_analysis[!, field_overlay_fraction])
+        #update some renaming dictionaries
+        dict_rnm_district_totals[field_new] = Symbol("$(field)_BY_DISTRICT")
+        dict_rnm_targ_totals[field_new] = Symbol("$(field)_BY_TARGET")
+        dict_rnm_targ_totals_by_district[field_new] = Symbol("$(field)_BY_DISTRICT_IN_TARGET")
+        for k in keys(dict_fields_metric)
+            push!(dict_fields_metric[k], Symbol("$(k)_$(field)"))
+        end
+        # push to other ordered lists
+        push!(fields_metric_by_district, dict_rnm_district_totals[field_new])
+        push!(fields_metric_by_target, dict_rnm_targ_totals[field_new])
+        push!(fields_metric_by_district_in_target, dict_rnm_targ_totals_by_district[field_new])
+    end
+
+
+    ##  DO AGGREGATEIONS
+
+    # aggregate by district
+    df_totals_by_district = aggregate_df_by_grouping(
+        df_analysis[:, [[field_district]; collect(keys(dict_rnm_district_totals))]],
+        collect(keys(dict_rnm_district_totals))
+    )
+    rename!(df_totals_by_district, dict_rnm_district_totals)
+    # aggregate by target
+    df_totals_by_target = aggregate_df_by_grouping(
+        df_analysis[:, [[field_id_target]; collect(keys(dict_rnm_targ_totals))]],
+        collect(keys(dict_rnm_targ_totals))
+    )
+    rename!(df_totals_by_target, dict_rnm_targ_totals)
+    # aggregate by target/district
+    df_totals_by_target_district = aggregate_df_by_grouping(
+        df_analysis[:, [[field_id_target, field_district]; collect(keys(dict_rnm_targ_totals))]],
+        collect(keys(dict_rnm_targ_totals))
+    )
+    rename!(df_totals_by_target_district, dict_rnm_targ_totals_by_district)
+
+
+    ##  GET METRICS
+
+    df_metric_inputs = leftjoin(df_totals_by_target_district, df_totals_by_district, on = [field_district])
+    leftjoin!(df_metric_inputs, df_totals_by_target, on = [field_id_target])
+    #HEREHERE
+    #global df_mi
+    #df_mi = df_metric_inputs
+
+    df_metrics = calculate_metrics(
+        df_metric_inputs,
+        metrics_return,
+        fields_metric_by_district_in_target,
+        fields_metric_by_target,
+        fields_metric_by_district,
+        field_district,
+        field_id_target;
+        dict_fields_metric = dict_fields_metric
+    )
+
+    return df_metrics
+end
+
+
+
+"""
+Get valid metric specifications
+
+# Constructs
+
+```
+get_valid_metrics(
+    metrics::Vector{Symbol};
+    valid_metrics::Vector{Symbol} = [:AOTR, :ESI, :UOM]
+)
+```
+
+
+# Function Arguments
+
+- `metrics`: vector of symbolic metric names to return
+
+
+# Keyword Arguments
+
+- `valid_metrics`: vector of valid metrics. Defaults are
+    * `AOTR`: Average Overlap Tile Ratio (gives area ratio of area of tile overlap with target to area of tile weighted by the tile overlap area as a fraciton of the target's total area)
+    * `ESI`: Effective Split Index (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800)
+    * `UOM`: Uncertainty of Membership (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800)
+
+"""
+function get_valid_metrics(
+    metrics::Vector{Symbol};
+    valid_metrics::Vector{Symbol} = [:AOTR, :ESI, :UOM]
+)
+
+    metrics_clean = Symbol.(uppercase.(string.(metrics)))
+    metrics_drop = Set([x for x in metrics_clean if !(x in valid_metrics)])
+    metrics_clean = [x for x in valid_metrics if x in metrics_clean]
+
+    if length(metrics_drop) > 0
+        vals_invalid = print_valid_values(metrics_drop)
+        @info("Invalid metrics $(vals_invalid) specified in calculate_metrics. Dropping...")
+    end
+    if length(metrics_clean) == 0
+        @info("No valid metrics in calculate_metrics. Returning nothing.")
+        return nothing
+    else
+        return metrics_clean
+    end
+end
+
+
+
+"""
+Iterate over rows of an input data frame `df_design_inputs` to calcuate a graph and associated metrics.
+
+# Constructs
+
+```
+iterate_design(
+    df_design_inputs::DataFrame,
+    df_similarity::DataFrame,
+    graph::Graph,
+    similarity_fields::SimilarityFields,
+    similarity_function::SimilarityFunction,
+    df_geo_level_crosswalk::DataFrame,
+    geodata::CensusStateGeoDataset
+    df_overlay::DataFrame,
+    df_tessellation_areas::DataFrame,
+    field_target_key::Symbol,
+    fields_population::Vector{Symbol},
+    dict_return_types::Dict{Symbol, Union{String, Nothing}};
+    append_tables::Bool = false,
+    dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
+    district_id_prepend::Symbol = :COI,
+    field_design_key::Symbol = :primary_id,
+    subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing
+)
+```
+
+# Function Arguments
+
+###  Graph and Similarity Arguments
+
+- `df_design_inputs`: `DataFrame` containing group weights and parameter values for each scenario associated with `field_design_key`
+    * **NOTE**: Must include field `field_design_key`
+- `df_similarity`: `DataFrame` containing fields used to calculate similarity between adjacent tiles
+- `graph`: `Graph` object containing vertices and edges
+- `similarity_fields`: `SimilarityFields` object used to map information about similarity field groups to groups (used to map similarity group weight samples from `df_design_inputs`)
+- `similarity_function`: `SimilarityFunction` used to calculate similarities
+- `igraph_c_lib`: C Library used to call igraph
+
+###  Geographic Arguments
+
+- `df_geo_level_crosswalk`: `DataFrame` containing
+- `geodata`: `CensusStateGeoDataset` used to build Block Assignment File
+
+###  Metric Arguments
+
+- `df_overlay`: `DataFrame` of targets used to calculate batch metrics using the generated COIs as overlays. See the first output element of `call_block_target_overlay_fractions`
+- `df_tessellation_areas`: `DataFrame` of areas of tessellation tiles used in `df_overlay`. See the second output element of `call_block_target_overlay_fractions`
+- `field_target_key`: primary key for target elements in `df_overlay`
+- `fields_population`: population fields in `df_similarity` to use to calculate metrics (in addition to area-based metrics)
+
+###  Output Arguments
+
+- `dict_return_types`: Dictionary mapping desired returns to their type.
+    * Valid keys are:
+        * `:VAT`: Vertex Assignment Table, or a table long by `:vertex_name` and `:field_design_key` that includes the output assignments.
+        * `:Metric`: table of output metrics
+    * Valid value types are:
+        * `String`: If string, assumed to be a file path. Iteration approach depends on the
+            . `".csv"`: If ending with `.csv`, the iterator will write to a CSV file
+            . `".sqlite"` or `".db"`: If ending with `.db` or `.sqlite`, the iterator will write to an sqlite database in a table named as `uppercase(string(key))` (e.g., `:Metric` output is sent to the table `METRIC`)
+        * `Nothing`: only valid if returning a dataframe
+
+    * Example:
+
+        ```
+            Dict{}(
+                :Metric => "/Users/username/PATHTOFILE/database.sqlite",
+                :VAT => "/Users/username/PATHTOFILE/database.sqlite"
+            )
+        ```
+
+        will send Metric and Vertex Assignment Table output to the SQLite table located at `"/Users/username/PATHTOFILE/database.sqlite"`
+
+# Keyword Arguments
+
+- `append_tables`: If running SQL/CSV for different tables append to existing output tables?
+- `dict_fields_params`: `Dict` mapping input parameters to the Leiden algorithm to associated field names in `df_design_inputs`.
+    * If any of the following keys are missing, it is assumed that the keys are present as fields in `df_design_inputs`:
+        * `:beta` is the field used to assign the randomness parameter in the Leiden algorithm
+        * `:gamma` is the field used to assign the resolution parameter in the Leiden algorithm
+
+- `district_id_prepend`: prepended to each community index in the block assignment file
+- `field_design_key`: field used as a primary key for iteration scenarios
+- `metrics_return`: metrics to return. If nothing, returns all available. See `get_target_overlay_metrics` for more information on available metrics.
+- `subset_primary_keys`: optional subset of primary keys contained in `df_design_inputs` to run.
+    * If `nothing`, all primary key ids are run.
+
+"""
+function iterate_design(
+    df_design_inputs::DataFrame,
+    df_similarity::DataFrame,
+    graph::Graph,
+    similarity_fields::SimilarityFields,
+    similarity_function::SimilarityFunction,
+    igraph_c_lib::iGraphCLib,
+    # geodata function arguments
+    df_geo_level_crosswalk::DataFrame,
+    geodata::CensusStateGeoDataset,
+    # metric function arguments
+    df_overlay::DataFrame,
+    df_tessellation_areas::DataFrame,
+    field_target_key::Symbol,
+    fields_population::Vector{Symbol},
+    # default arguments
+    dict_return_types::Dict{Symbol, Union{String, Nothing}};
+    # keyword arguments
+    append_tables::Bool = false,
+    dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
+    district_id_prepend::Symbol = :COI,
+    field_design_key::Symbol = :primary_id,
+    metrics_return::Vector{Symbol} = nothing,
+    subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing
+)
+
+    ##  INITIALIZATION
+
+    # check input dictionary for parameter mapping
+    fields_req_design_inputs = Vector{Symbol}()
+    for k in [:beta, :gamma]
+        dict_fields_params[k] = (k in keys(dict_fields_params)) ? dict_fields_params[k] : k
+        push!(fields_req_design_inputs, dict_fields_params[k])
+    end
+    push!(fields_req_design_inputs, field_design_key)
+    # check the design inputs
+    try
+        check_fields!(df_design_inputs, fields_req_design_inputs)
+    catch
+        fields_missing = setdiff(fields_req_design_inputs, Symbol.(names(df_design_inputs)))
+        fields_missing = print_valid_values(fields_missing)
+        @error("Error in iterate_design: required fields $(fields_missing) not found in df_design_inputs. Returning nothing.")
+        return nothing
+    end
+
+
+    ##  CHECK RETURN TYPES
+
+    rt_metric, fp_metric = get_metric_path_from_dict(dict_return_types, :Metric)
+    rt_vat, fp_vat = get_metric_path_from_dict(dict_return_types, :VAT)
+    all_return_types = [x for x in keys(dict_return_types) if x in [:Metric, :VAT]]
+    # check if paths need to be removed
+    isa(fp_metric, String) ? ((ispath(fp_metric) & !append_tables) ? rm(fp_metric) : nothing) : nothing
+    isa(fp_vat, String) ? ((ispath(fp_vat) & !append_tables) ? rm(fp_vat) : nothing) : nothing
+
+    # build some maps for the design
+    dict_design_fields_to_group, df_design_basic = build_basic_sf_group_design_table(similarity_fields)
+    fields_design_group_weights = sort(collect(keys(dict_design_fields_to_group)))
+    groups = get.((dict_design_fields_to_group, ), fields_design_group_weights, nothing)
+    # prepare design for iteration
+    df_iterate = isa(subset_primary_keys, Nothing) ? df_design_inputs : filter(
+        x -> (x[field_primary_key] in subset_primary_keys),
+        df_design_inputs
+    )
+    n_iter = nrow(df_iterate)
+    array_weights = zeros(graph.dims[2], n_iter)
+
+
+    ##  INITIALIZE ITERATANDS
+
+    t_start_iteration = time()
+    dict_out = Dict{Symbol, Union{Vector{DataFrame}, DataFrame}}()
+    dict_out_headers = Dict{Symbol, Union{Nothing, Vector{Symbol}}}(
+        zip(all_return_types, [nothing for x in all_return_types])
+    )
+    # initialize any db connections
+    dict_dbs = Dict{Symbol, SQLite.DB}()
+    db_key_metric = nothing
+    db_key_vat = nothing
+    keys_write_design_to_sql = []
+    if (rt_metric == :SQLite) & (rt_vat == :SQLite) & (fp_metric === fp_vat)
+        dict_dbs[:ALL] = SQLite.DB(fp_metric)
+        db_key_metric = :ALL
+        db_key_vat = :ALL
+        push!(keys_write_design_to_sql, :ALL)
+    else
+        if rt_metric == :SQLite
+            dict_dbs[:Metric] = SQLite.DB(fp_metric)
+            db_key_metric = :Metric
+            push!(keys_write_design_to_sql, :Metric)
+        end
+
+        if rt_vat == :SQLite
+            dict_dbs[:VAT] = SQLite.DB(fp_vat)
+            db_key_vat = :VAT
+            push!(keys_write_design_to_sql, :VAR)
+        end
+    end
+
+
+    ##  INITIALIZE DESIGN TABLE IN SQL
+
+    for key in keys_write_design_to_sql
+        sql_create_or_append_table_from_df!(
+            get(dict_dbs, key, nothing),
+            df_design_inputs,
+            "DESIGN"
+        )
+    end
+
+
+    ##  ITERATE
+
+    for i in enumerate(df_iterate[:, field_design_key])
+        i, p_id = i
+        p_id = Int64(p_id)
+
+        # iteration time information
+        t_start_cur = time()
+        t_mark = round(t_start_cur - t_start_iteration; digits = 2)
+        @info("Starting design key $(p_id):\n\tMark:\t$(t_mark) seconds")
+
+        # get weights for similarity field groups, then get edge weights
+        dict_group_weights = Dict(zip(groups, Array(df_iterate[i, fields_design_group_weights])))
+        @time weights_cur = get_weights(
+            graph,
+            df_similarity,
+            similarity_function,
+            similarity_fields,
+            [geodata.key_geo],
+            dict_group_weights
+        )
+        array_weights[:, i] = weights_cur
+
+        # run leiden
+        beta = Float64(df_iterate[i, get(dict_fields_params, :beta, :beta)])
+        gamma = Float64(df_iterate[i, get(dict_fields_params, :gamma, :gamma)])
+        mem = igraph_leiden(graph, gamma, beta, igraph_c_lib; vec_weights = weights_cur)
+
+        # build the baf table, then setup output
+        df_vat = build_vertex_assignment_table(
+            graph,
+            mem,
+            geodata,
+            df_geo_level_crosswalk,
+            district_id_prepend
+        )
+        # generate metrics
+        df_metrics = get_target_overlay_metrics(
+            df_vat,
+            df_similarity,
+            df_overlay,
+            df_tessellation_areas,
+            geodata,
+            field_target_key,
+            fields_population;
+            metrics_return = metrics_return
+        )
+
+        # add keys
+        dict_keys = Dict{Symbol, Any}(field_design_key => p_id)
+        assign_index_fields!(df_metrics, dict_keys)
+        assign_index_fields!(df_vat, dict_keys)
+
+        # update outputs - metrics
+        write_iterative_output!(
+            df_metrics,
+            rt_metric,
+            fp_metric,
+            i,
+            n_iter;
+            db_pass = get(dict_dbs, db_key_metric, nothing),
+            dict_pass = dict_out,
+            dict_pass_headers = dict_out_headers,
+            key_dict_pass = :Metric
+        )
+        # update outputs - VAT
+        write_iterative_output!(
+            df_vat,
+            rt_vat,
+            fp_vat,
+            i,
+            n_iter;
+            db_pass = get(dict_dbs, db_key_vat, nothing),
+            dict_pass = dict_out,
+            dict_pass_headers = dict_out_headers,
+            key_dict_pass = :VAT
+        )
+
+        @info("Design key $(p_id) complete.")
+        flush(stdout)
+    end
+
+    for key in keys(dict_dbs)
+        SQLite.DBInterface.close!(dict_dbs[key])
+    end
+
+    # concatenate and/or drop nothings
+    for key in keys(dict_out)
+        modify_iterative_df_dictionary!(key, dict_out, nothing, n_iter + 1, n_iter)
+    end
+
+    return dict_out
+end
+
+"""
+Support function for iterate_design()
+"""
+function write_iterative_output!(
+    df_write::DataFrame,
+    return_type::Union{Nothing, Symbol},
+    fp_write::Union{Nothing, String},
+    iter::Int64,
+    n_iter::Int64;
+    db_pass::Union{Nothing, SQLite.DB} = nothing,
+    dict_pass::Union{Nothing, Dict} = nothing,
+    dict_pass_headers::Union{Nothing, Dict} = nothing,
+    key_dict_pass::Union{Nothing, Symbol} = nothing
+)
+    if !isa(return_type, Nothing)
+        if return_type == :DataFrame
+            modify_iterative_df_dictionary!(
+                key_dict_pass,
+                dict_pass,
+                df_write,
+                iter,
+                n_iter
+            )
+        elseif return_type == :CSV
+            dict_pass_headers[key_dict_pass] = write_csv_iterative!(
+                df_write,
+                fp_write;
+                header = get(dict_pass_headers, key_dict_pass, nothing)
+            )
+        elseif return_type == :SQLite
+            sql_create_or_append_table_from_df!(
+                db_pass,
+                df_write,
+                uppercase(string(key_dict_pass))
+            )
+        end
+    end
+end
+
+# end the module
+end
