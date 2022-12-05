@@ -58,6 +58,7 @@ export get_target_overlay_metrics
 export get_valid_metrics
 export iterate_design
 
+export dict_tmp_mats
 
 
 ##########################
@@ -65,6 +66,9 @@ export iterate_design
 ###    BUILD MODULE    ###
 ###                    ###
 ##########################
+
+#TEMP
+dict_tmp_mats = Dict()
 
 """
 
@@ -390,6 +394,16 @@ function calculate_metrics(
             field_id_target;
             fields_metric = fields_metric_aotr
         )
+
+        #TEMP
+        dict_tmp_mats["df_metric_inputs"] = df_metric_inputs
+        dict_tmp_mats["fields_area_overlaying_target"] = fields_area_overlaying_target
+        dict_tmp_mats["fields_area_target"] = fields_area_target
+        dict_tmp_mats["fields_area_tile"] = fields_area_tile
+        dict_tmp_mats["field_id_overlay"] = field_id_overlay
+        dict_tmp_mats["field_id_target"] = field_id_target
+        dict_tmp_mats["fields_metric_aotr"] = fields_metric_aotr
+
         df_metrics = isa(df_metrics, Nothing) ? df_esi : df_metrics
     end
 
@@ -1058,6 +1072,7 @@ function get_target_overlay_metrics(
         df_metric_components = isa(df_metric_components, Nothing) ? df_area : innerjoin(df_metric_components, df_area, on = [geodata.key_geo])
         fields_for_metrics = [fields_for_metrics; [field_area_base]]
     end
+
     # population dataframe
     if include_pop_q
         fields_ext_pops = [[field_geoid_pop]; fields_population]
@@ -1067,6 +1082,7 @@ function get_target_overlay_metrics(
         df_metric_components = isa(df_metric_components, Nothing) ? df_pops : innerjoin(df_metric_components, df_pops, on = [geodata.key_geo])
         fields_for_metrics = [fields_for_metrics; fields_population]
     end
+
     # return nothing if pop&area are missing
     if isa(df_metric_components, Nothing)
         @info("Error in get_target_overlay_metrics: no valid population or area entries found. Returning nothing.")
@@ -1096,7 +1112,7 @@ function get_target_overlay_metrics(
     select!(df_attributes_district, Not(geodata.key_geo))
     # aggregate and merge back into analytical data frame
     df_attributes_district = aggregate_df_by_grouping(df_attributes_district, fields_for_metrics; field_append = field_district)
-    df_analysis = leftjoin(df_analysis, df_attributes_district, on = [field_district])
+    leftjoin!(df_analysis, df_attributes_district, on = [field_district])
 
 
     ##  CALCULATE ESTIMATED TOTALS IN TARGET POLYGONS, DISTRICT POLYGONS, AND IN EACH TARGET/DISTRICT COMBINATION
@@ -1110,19 +1126,22 @@ function get_target_overlay_metrics(
     fields_metric_by_district_in_target = Vector{Symbol}([])
     # initialize output names - explicity about dict type specifically for "calculate_metrics"
     dict_fields_metric = Dict{Symbol, Union{Nothing, Vector{Symbol}}}([(x, Vector{Symbol}([])) for x in metrics_clean])
+
     # do some field/dictionary building
     for field in fields_for_metrics
         field_new = Symbol("$(field)_IN_TARGET")
         df_analysis[!, field_new] = collect(df_analysis[!, field]).*collect(df_analysis[!, field_overlay_fraction])
         #update some renaming dictionaries
-        dict_rnm_district_totals[field_new] = Symbol("$(field)_BY_DISTRICT")
+        field_district_totals = Symbol("$(field)_DISTRICT")
+        dict_rnm_district_totals[field_district_totals] = Symbol("$(field)_BY_DISTRICT")
+
         dict_rnm_targ_totals[field_new] = Symbol("$(field)_BY_TARGET")
         dict_rnm_targ_totals_by_district[field_new] = Symbol("$(field)_BY_DISTRICT_IN_TARGET")
         for k in keys(dict_fields_metric)
             push!(dict_fields_metric[k], Symbol("$(k)_$(field)"))
         end
         # push to other ordered lists
-        push!(fields_metric_by_district, dict_rnm_district_totals[field_new])
+        push!(fields_metric_by_district, dict_rnm_district_totals[field_district_totals])
         push!(fields_metric_by_target, dict_rnm_targ_totals[field_new])
         push!(fields_metric_by_district_in_target, dict_rnm_targ_totals_by_district[field_new])
     end
@@ -1131,17 +1150,19 @@ function get_target_overlay_metrics(
     ##  DO AGGREGATEIONS
 
     # aggregate by district
-    df_totals_by_district = aggregate_df_by_grouping(
-        df_analysis[:, [[field_district]; collect(keys(dict_rnm_district_totals))]],
-        collect(keys(dict_rnm_district_totals))
+    df_totals_by_district = unique(
+        df_analysis[:, [[field_district]; collect(keys(dict_rnm_district_totals))]]
     )
     rename!(df_totals_by_district, dict_rnm_district_totals)
+
     # aggregate by target
+    fields_agg = collect(keys(dict_rnm_targ_totals))
     df_totals_by_target = aggregate_df_by_grouping(
-        df_analysis[:, [[field_id_target]; collect(keys(dict_rnm_targ_totals))]],
-        collect(keys(dict_rnm_targ_totals))
+        df_analysis[:, [[field_id_target]; fields_agg]],
+        fields_agg
     )
     rename!(df_totals_by_target, dict_rnm_targ_totals)
+
     # aggregate by target/district
     df_totals_by_target_district = aggregate_df_by_grouping(
         df_analysis[:, [[field_id_target, field_district]; collect(keys(dict_rnm_targ_totals))]],
@@ -1224,7 +1245,8 @@ end
 
 
 """
-Iterate over rows of an input data frame `df_design_inputs` to calcuate a graph and associated metrics.
+Iterate over rows of an input data frame `df_design_inputs` to calcuate a graph
+    and associated metrics.
 
 # Constructs
 
@@ -1235,17 +1257,22 @@ iterate_design(
     graph::Graph,
     similarity_fields::SimilarityFields,
     similarity_function::SimilarityFunction,
+    igraph_c_lib::iGraphCLib,
     df_geo_level_crosswalk::DataFrame,
-    geodata::CensusStateGeoDataset
+    geodata::CensusStateGeoDataset,
     df_overlay::DataFrame,
     df_tessellation_areas::DataFrame,
     field_target_key::Symbol,
     fields_population::Vector{Symbol},
     dict_return_types::Dict{Symbol, Union{String, Nothing}};
+    alpha::Float64 = 0.95,
     append_tables::Bool = false,
     dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
     district_id_prepend::Symbol = :COI,
     field_design_key::Symbol = :primary_id,
+    metrics_return::Vector{Symbol} = nothing,
+    n_iterations_leiden::Int64 = -1,
+    n_repetitions_leiden::Int64 = 100,
     subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing
 )
 ```
@@ -1254,63 +1281,94 @@ iterate_design(
 
 ###  Graph and Similarity Arguments
 
-- `df_design_inputs`: `DataFrame` containing group weights and parameter values for each scenario associated with `field_design_key`
+- `df_design_inputs`: `DataFrame` containing group weights and parameter values
+    for each scenario associated with `field_design_key`
     * **NOTE**: Must include field `field_design_key`
-- `df_similarity`: `DataFrame` containing fields used to calculate similarity between adjacent tiles
+- `df_similarity`: `DataFrame` containing fields used to calculate similarity
+    between adjacent tiles
 - `graph`: `Graph` object containing vertices and edges
-- `similarity_fields`: `SimilarityFields` object used to map information about similarity field groups to groups (used to map similarity group weight samples from `df_design_inputs`)
+- `similarity_fields`: `SimilarityFields` object used to map information about
+    similarity field groups to groups (used to map similarity group weight
+    samples from `df_design_inputs`)
 - `similarity_function`: `SimilarityFunction` used to calculate similarities
 - `igraph_c_lib`: C Library used to call igraph
+
 
 ###  Geographic Arguments
 
 - `df_geo_level_crosswalk`: `DataFrame` containing
 - `geodata`: `CensusStateGeoDataset` used to build Block Assignment File
 
+
 ###  Metric Arguments
 
-- `df_overlay`: `DataFrame` of targets used to calculate batch metrics using the generated COIs as overlays. See the first output element of `call_block_target_overlay_fractions`
-- `df_tessellation_areas`: `DataFrame` of areas of tessellation tiles used in `df_overlay`. See the second output element of `call_block_target_overlay_fractions`
+- `df_overlay`: `DataFrame` of targets used to calculate batch metrics using the
+    generated COIs as overlays. See the first output element of
+    `call_block_target_overlay_fractions`
+- `df_tessellation_areas`: `DataFrame` of areas of tessellation tiles used in
+    `df_overlay`. See the second output element of
+    `call_block_target_overlay_fractions`
 - `field_target_key`: primary key for target elements in `df_overlay`
-- `fields_population`: population fields in `df_similarity` to use to calculate metrics (in addition to area-based metrics)
+- `fields_population`: population fields in `df_similarity` to use to calculate
+    metrics (in addition to area-based metrics)
+
 
 ###  Output Arguments
 
 - `dict_return_types`: Dictionary mapping desired returns to their type.
     * Valid keys are:
-        * `:VAT`: Vertex Assignment Table, or a table long by `:vertex_name` and `:field_design_key` that includes the output assignments.
+        * `:VAT`: Vertex Assignment Table, or a table long by `:vertex_name` and
+            `:field_design_key` that includes the output assignments.
         * `:Metric`: table of output metrics
     * Valid value types are:
-        * `String`: If string, assumed to be a file path. Iteration approach depends on the
-            . `".csv"`: If ending with `.csv`, the iterator will write to a CSV file
-            . `".sqlite"` or `".db"`: If ending with `.db` or `.sqlite`, the iterator will write to an sqlite database in a table named as `uppercase(string(key))` (e.g., `:Metric` output is sent to the table `METRIC`)
+        * `String`: If string, assumed to be a file path. Iteration approach
+            depends on the
+            . `".csv"`: If ending with `.csv`, the iterator will write to a CSV
+                file
+            . `".sqlite"` or `".db"`: If ending with `.db` or `.sqlite`, the
+                iterator will write to an sqlite database in a table named as
+                `uppercase(string(key))` (e.g., `:Metric` output is sent to the
+                table `METRIC`)
         * `Nothing`: only valid if returning a dataframe
 
     * Example:
 
         ```
-            Dict{}(
-                :Metric => "/Users/username/PATHTOFILE/database.sqlite",
-                :VAT => "/Users/username/PATHTOFILE/database.sqlite"
-            )
+        Dict{}(
+            :Metric => "/Users/username/PATHTOFILE/database.sqlite",
+            :VAT => "/Users/username/PATHTOFILE/database.sqlite"
+        )
         ```
 
-        will send Metric and Vertex Assignment Table output to the SQLite table located at `"/Users/username/PATHTOFILE/database.sqlite"`
+        will send Metric and Vertex Assignment Table output to the SQLite table
+        located at `"/Users/username/PATHTOFILE/database.sqlite"`
+
 
 # Keyword Arguments
 
-- `append_tables`: If running SQL/CSV for different tables append to existing output tables?
-- `dict_fields_params`: `Dict` mapping input parameters to the Leiden algorithm to associated field names in `df_design_inputs`.
-    * If any of the following keys are missing, it is assumed that the keys are present as fields in `df_design_inputs`:
-        * `:beta` is the field used to assign the randomness parameter in the Leiden algorithm
-        * `:gamma` is the field used to assign the resolution parameter in the Leiden algorithm
-
-- `district_id_prepend`: prepended to each community index in the block assignment file
+- `alpha`: frequency threshold for
+- `append_tables`: If running SQL/CSV for different tables append to existing
+    output tables?
+- `dict_fields_params`: `Dict` mapping input parameters to the Leiden algorithm
+    to associated field names in `df_design_inputs`.
+    * If any of the following keys are missing, it is assumed that the keys are
+        present as fields in `df_design_inputs`:
+        * `:beta` is the field used to assign the randomness parameter in the
+        Leiden algorithm
+        * `:gamma` is the field used to assign the resolution parameter in the
+            Leiden algorithm
+- `district_id_prepend`: prepended to each community index in the block
+    assignment file
 - `field_design_key`: field used as a primary key for iteration scenarios
-- `metrics_return`: metrics to return. If nothing, returns all available. See `get_target_overlay_metrics` for more information on available metrics.
-- `subset_primary_keys`: optional subset of primary keys contained in `df_design_inputs` to run.
+- `metrics_return`: metrics to return. If nothing, returns all available. See
+    `get_target_overlay_metrics` for more information on available metrics.
+- `n_iterations_leiden`: number of iteratios of the Leiden algorithm to execute.
+    If < 0, iterates until there is no improvement in the Constant Potts Model
+    objective function (default).
+- `n_repetitions_leiden`: number of repetitions of the Leiden algorithm to use
+- `subset_primary_keys`: optional subset of primary keys contained in
+    `df_design_inputs` to run.
     * If `nothing`, all primary key ids are run.
-
 """
 function iterate_design(
     df_design_inputs::DataFrame,
@@ -1330,11 +1388,14 @@ function iterate_design(
     # default arguments
     dict_return_types::Dict{Symbol, Union{String, Nothing}};
     # keyword arguments
+    alpha::Float64 = 0.95,
     append_tables::Bool = false,
     dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
     district_id_prepend::Symbol = :COI,
     field_design_key::Symbol = :primary_id,
     metrics_return::Vector{Symbol} = nothing,
+    n_iterations_leiden::Int64 = -1,
+    n_repetitions_leiden::Int64 = 100,
     subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing
 )
 
@@ -1446,10 +1507,30 @@ function iterate_design(
         )
         array_weights[:, i] = weights_cur
 
-        # run leiden
+        # get runtime parameters and call Leiden algorithm
         beta = Float64(df_iterate[i, get(dict_fields_params, :beta, :beta)])
         gamma = Float64(df_iterate[i, get(dict_fields_params, :gamma, :gamma)])
-        mem = igraph_leiden(graph, gamma, beta, igraph_c_lib; vec_weights = weights_cur)
+
+        if n_repetitions_leiden > 1
+            @info("Running multi for iteration $(i)")
+            mem = igraph_leiden_multi(
+                graph,
+                gamma,
+                beta,
+                igraph_c_lib;
+                n_repetitions = n_repetitions_leiden,
+                vec_weights = weights_cur
+            )
+        else
+            mem = igraph_leiden(
+                graph,
+                gamma,
+                beta,
+                igraph_c_lib;
+                vec_weights = weights_cur
+            )
+        end
+
 
         # build the baf table, then setup output
         df_vat = build_vertex_assignment_table(
@@ -1516,6 +1597,8 @@ function iterate_design(
 
     return dict_out
 end
+
+
 
 """
 Support function for iterate_design()

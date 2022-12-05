@@ -2,8 +2,6 @@ module CensusGeoFunctions
 
 # load required modules
 using DataFrames
-using ExcelFiles
-using ExcelReaders
 using Shapefile
 # local modules
 using DataStructures

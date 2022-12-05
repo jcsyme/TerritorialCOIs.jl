@@ -76,7 +76,9 @@ Read a table from a database
 ```
 sql_get_table(
     db::SQLite.DB,
-    table_name::String
+    table_name::String;
+    fields_query::Union{Vector{Symbol}, Nothing} = nothing,
+    query_where::Union{String, Nothing} = nothing
 )::DataFrame
 ```
 
@@ -87,9 +89,16 @@ sql_get_table(
 """
 function sql_get_table(
     db::SQLite.DB,
-    table_name::String
+    table_name::String;
+    fields_query::Union{Vector{Symbol}, Nothing} = nothing,
+    query_where::Union{String, Nothing} = nothing
 )::DataFrame
-    data = SQLite.DBInterface.execute(db, "select * from $(table_name);") |> DataFrame;
+    
+    query_append = isa(query_where, Nothing) ? "" : " where $(query_where)"
+    fields_select = isa(fields_query, Nothing) ? "*" : join(fields_select, ", ")
+    
+    data = SQLite.DBInterface.execute(db, "select * from $(table_name)$(query_append);") |> DataFrame;
+    
     return data
 end
 

@@ -4,10 +4,9 @@ module SupportFunctions
 using DataFrames
 using CSV
 using Random
-using ExcelFiles
-using ExcelReaders
 using LinearAlgebra
 using Statistics
+using XLSX
 
 # export functions and structures
 export add_data_frame_fields_from_dict!
@@ -32,7 +31,6 @@ export enumerate_non_unique_fields
 export export_sub_file_csv
 export get_crude_percentiles
 export get_excel_as_dict
-export get_excel_sheet_names
 export get_file_extension
 export get_leftjoin_ordered_right_matrix
 export get_match_field_from_df_columns
@@ -388,11 +386,14 @@ end
 
 
 ##  check that an excel file is valid
-function check_excel_file(fp::String; throw_error::Bool = false)
+function check_excel_file(
+    fp::String;
+    throw_error::Bool = false
+)
     check_val = true
     if !ispath(fp)
         check_val = false
-    elseif !(get_file_extension(fp) in [".xlsx", ".xls"])
+    elseif !(get_file_extension(fp) in [".xlsx"])
         check_val = false
     end
 
@@ -564,6 +565,30 @@ end
 
 
 ##  check whether or not a value or set of values are valid
+"""
+Check whether or not a value or set of values are valid
+
+# Constructs
+
+```
+check_valid_values!(
+    values::Array{String, 1},
+    valid_values::Array{String, 1};
+    func_str::String = "",
+    throw_error_q = true
+)
+```
+
+# Function Arguments
+- `values`: values to check for validity (array of strings or symbols)
+- `valid_values`: each element of `values` should be in `valid_values`. If not,
+    returns a bool or throws and error (default)
+
+# Keyword Arguments
+- `func_str`: optional specification of function name to pass from which
+    `check_valid_values!()` was called. Used in error reporting
+- `throw_error_q`: throw an error? If `false`, returns a bool
+"""
 function check_valid_values!(
     values::Array{String, 1},
     valid_values::Array{String, 1};
@@ -804,20 +829,39 @@ end
 
 
 
-##  get an excel file as a dictionary
-function get_excel_as_dict(fp::String; throw_error::Bool = false)
+"""
+Read an excel file as a dictionary
+
+# Constructs
+
+
+# Function Arguments
+
+
+# Keyword Arguments
+
+"""
+function get_excel_as_dict(
+    fp::String;
+    throw_error::Bool = false
+)::Union{Dict{String, DataFrame}, Nothing}
+
     valid_q = check_excel_file(fp; throw_error = throw_error)
 
+    # open connection
+    excel_file = XLSX.readxlsx(fp)
+
     if valid_q
-        sheet_names = String.(get_excel_sheet_names(fp))
+        sheets =  excel_file.workbook.sheets
         dict_return = Dict{String, DataFrame}()
         sheet = ""
-        for sheet in sheet_names
+        for sheet in sheets
+            sheet_name = sheet.name
             try
-                dict_return[sheet] = ExcelFiles.load(fp, sheet) |> DataFrame
+                dict_return[sheet_name] = XLSX.gettable(sheet) |> DataFrame
             catch
                 # read array and undergo different checks
-                sheet_array = ExcelReaders.readxlsheet(fp, sheet)
+                sheet_array = XLSX.gettable(sheet)
                 fields_new = string.(sheet_array[1, :])
 
                 # fix duplicate fields
@@ -829,7 +873,7 @@ function get_excel_as_dict(fp::String; throw_error::Bool = false)
                 ## PLACEHOLDER other fixes
 
                 # return dataframe
-                dict_return[sheet] = (size(sheet_array)[1] > 1) ? DataFrame(
+                dict_return[sheet_name] = (size(sheet_array)[1] > 1) ? DataFrame(
                     sheet_array[2:end, :], Symbol.(fields_new)
                     ) : DataFrame(
                     zeros(0, length(fields_new)), fields_new
@@ -840,17 +884,6 @@ function get_excel_as_dict(fp::String; throw_error::Bool = false)
         return dict_return
     else
         return nothing
-    end
-end
-
-
-##  get sheet names from an excel file
-function get_excel_sheet_names(fp::String)
-    if !check_excel_file(fp)
-        return nothing
-    else
-        file_xl = ExcelReaders.openxl(fp)
-        return [x.name for x in file_xl.workbook.sheets()]
     end
 end
 
@@ -1712,7 +1745,12 @@ end
 #############################################################
 
 ## FUNCTION get_rand_blocks SELECTS RANDOM BLOCKS (STRATIFIED BY POPULATION) TO USE TO ENFORCE CONSTRAINTS
-function get_rand_blocks(vec::Array{Float64, 1}, q_vec::Array{Float64, 1} = [0, 0.25, 0.5, 0.75, 1], prob::Float64 = 0.1, min_num::Int64 = 5)
+function get_rand_blocks(
+    vec::Array{Float64, 1},
+    q_vec::Array{Float64, 1} = [0, 0.25, 0.5, 0.75, 1],
+    prob::Float64 = 0.1,
+    min_num::Int64 = 5
+)
 
     # get the quantiles for "stratification"
     q = reverse(quantile(vec, sort(q_vec)))
@@ -1752,7 +1790,10 @@ end
 
 
 ##  FUNCTION rand_sample GENERATES A RANDOM SUBSAMPLE OF vec OF LENGTH n
-function rand_sample(vec::AbstractArray, n::Int64)
+function rand_sample(
+    vec::AbstractArray,
+    n::Int64
+)
     i = 1
 
     m = minimum([n, length(vec)])
@@ -1768,8 +1809,12 @@ function rand_sample(vec::AbstractArray, n::Int64)
 end
 
 
+
 ##  sort row ids
-function sort_row_ids(df_to_sort::DataFrame, fields_id::Array{Symbol, 1})
+function sort_row_ids(
+    df_to_sort::DataFrame,
+    fields_id::Array{Symbol, 1}
+)
 
     # check id fields
     check_fields!(df_to_sort, fields_id)
@@ -1787,8 +1832,12 @@ function sort_row_ids(df_to_sort::DataFrame, fields_id::Array{Symbol, 1})
 end
 
 
+
 ##  replace substrings using a dictionary
-function str_replace(str_in::String, dict_repl::Dict{String, String})
+function str_replace(
+    str_in::String,
+    dict_repl::Dict{String, String}
+)
     str_out = str_in
     for k in keys(dict_repl)
         str_out = replace(str_out, k => dict_repl[k])

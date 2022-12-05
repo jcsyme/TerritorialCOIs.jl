@@ -10,53 +10,44 @@
 
 int main(void) {}
 
-int *call_igraph_community_leiden(igraph_real_t *vec_adjacency, igraph_real_t *vec_weights, igraph_real_t resolution_parameter, igraph_real_t beta, igraph_real_t *membership_out, igraph_integer_t n_nodes, igraph_integer_t n_iterations, igraph_integer_t max_iterations, size_t n_edges) {
+// requires igraph 9.6+
+igraph_real_t call_igraph_community_leiden(igraph_integer_t *vec_adjacency, igraph_real_t *vec_weights, igraph_real_t resolution_parameter, igraph_real_t beta, igraph_integer_t *membership_out, igraph_integer_t n_vertices, size_t n_edges, igraph_integer_t n_iterations) {
 
+    igraph_integer_t n_clusters, i;
+    igraph_real_t quality;
+    igraph_real_t *quality_out;
     igraph_t graph;
-    igraph_vector_t adjacency, membership, weights, degree;
-    igraph_real_t quality, qual_cur;
-    igraph_integer_t n_clusters;
+    igraph_vector_int_t adjacency;
+    igraph_vector_int_t membership;
+    igraph_vector_t weights;
 
-    const igraph_real_t thresh = 0.0001;
-    const igraph_integer_t max_iter = (max_iterations > 1) ? max_iterations : 1;
     const size_t n_edge_specs = n_edges*2;
 
-    /*initialize vectors*/
-    igraph_vector_init_copy(&adjacency, vec_adjacency, n_edge_specs);
-    igraph_vector_init_copy(&weights, vec_weights, n_edges);
-    igraph_vector_init_seq(&membership, 0, n_nodes - 1);
-
-    /*create the graph and initialize detection*/
-    igraph_create(&graph, &adjacency, 0, IGRAPH_UNDIRECTED);
-    igraph_vector_init(&degree, igraph_vcount(&graph));
-    igraph_degree(&graph, &degree, igraph_vss_all(), IGRAPH_ALL, 1);
-
-    /*iterate*/
-    igraph_integer_t i = 0;
-    if (n_iterations > 0) {
-        while (i < n_iterations) {
-            igraph_community_leiden(&graph, &weights, NULL, resolution_parameter, beta, i, &membership, &n_clusters, &quality);
-            i++;
-        }
+    /*initialize vectors - start with adjacency*/
+    igraph_vector_int_init(&adjacency, n_edge_specs);
+    for (i = 0; i < n_edge_specs; i++) {
+        VECTOR(adjacency)[i] = vec_adjacency[i];
     }
-    else
-    {
-        qual_cur = -1.0;
-        quality = 0.0;
-        while ((quality - qual_cur > thresh) && (i < max_iter)) {
-            qual_cur = quality;
-            igraph_community_leiden(&graph, &weights, NULL, resolution_parameter, beta, i, &membership, &n_clusters, &quality);
-            i++;
-        };
-    };
-    printf("Iterated Leiden detection yielded %i communities with quality %.4f and %i iterations.\\n", n_clusters, quality, i);
+    /*membership*/
+    igraph_vector_int_init(&membership, n_vertices);
+    /*weights*/
+    igraph_vector_init(&weights, n_edges);
+    for (i = 0; i < n_edges; i++) {
+        VECTOR(weights)[i] = vec_weights[i];
+    }
 
-    /*copy over to return array*/
-    igraph_vector_copy_to(&membership, membership_out);
-    igraph_vector_destroy(&membership);
+    /*create the graph and cluster*/
+    igraph_create(&graph, &adjacency, 0, IGRAPH_UNDIRECTED);
+    igraph_community_leiden(&graph, &weights, NULL, resolution_parameter, beta, 0, n_iterations, &membership, &n_clusters, &quality);
+
+    /*copy over to input membership array and clear pointers*/
+    for (i = 0; i < n_vertices; i++) {
+        membership_out[i] = VECTOR(membership)[i];
+    }
+    igraph_vector_int_destroy(&adjacency);
+    igraph_vector_int_destroy(&membership);
     igraph_vector_destroy(&weights);
-    igraph_vector_destroy(&adjacency);
     igraph_destroy(&graph);
 
-    return 0;
+    return quality;
 }
