@@ -33,6 +33,7 @@ module ExploratoryCommunities
 using CensusGeoFunctions
 using DataFrames
 using DataStructures
+using Distributed
 using iGraphCInterfaces
 using LatinHypercubeSampling
 using LinearAlgebra
@@ -1550,6 +1551,12 @@ function iterate_design(
 
     ##  ITERATE
 
+    dict_c_inputs = format_sparse_adjmat_for_c(graph, nothing)
+    arr_vertex_inds_by_edge, dict_vert_to_vert_ind, dict_vert_ind_to_vert = get_vertex_indices(
+        dict_c_inputs[:adj],
+        graph.vertices[:, graph.field_vertex_id]
+    )
+
     for i in enumerate(df_iterate[:, field_design_key])
         i, p_id = i
         p_id = Int64(p_id)
@@ -1561,7 +1568,7 @@ function iterate_design(
 
         # get weights for similarity field groups, then get edge weights
         dict_group_weights = Dict(zip(groups, Array(df_iterate[i, fields_design_group_weights])))
-        @time weights_cur = get_weights(
+        weights_cur = get_weights(
             graph,
             df_similarity,
             similarity_function,
@@ -1576,15 +1583,17 @@ function iterate_design(
         gamma = Float64(df_iterate[i, get(dict_fields_params, :gamma, :gamma)])
 
         if n_repetitions_leiden > 1
-            @info("Running multi for iteration $(i)")
-            mem = igraph_leiden_multi(
+            mem = igraph_leiden_multi_parallel(
                 graph,
                 gamma,
                 beta,
                 igraph_c_lib;
+                alpha = alpha,
                 n_repetitions = n_repetitions_leiden,
+                tuple_vert_ind_info = (arr_vertex_inds_by_edge, dict_vert_ind_to_vert),
                 vec_weights = weights_cur
             )
+
         else
             mem = igraph_leiden(
                 graph,

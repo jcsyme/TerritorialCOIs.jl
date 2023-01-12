@@ -201,7 +201,7 @@ end
 """
 The
 """
-struct METHODFileStructure
+struct METHODFileStructure3
     fn_config::String
     attribute_geo_level::AttributeTable
     attribute_similarity_fields_group_id::AttributeTable

@@ -55,8 +55,8 @@ geo_dataset = CensusStateGeoDataset(
 ##  setup the igraph c library
 igraph_c_lib = iGraphCLib(
     dir_bin,
-    "/usr/local/Cellar/igraph/0.10.2/include/igraph",
-    "/usr/local/lib"
+    config.get(:dir_igraph_headers),
+    config.get(:dir_igraph_libraries)
 )
 
 

@@ -4,11 +4,11 @@
 module GetCensusCOIs
 
 # load required modules
+using CSV
 using DataFrames
 using Shapefile
 # local modules
 using CensusGeoFunctions
-using CSV
 using DataStructures
 using InferAdjacencies
 using SimilarityFieldObjects
