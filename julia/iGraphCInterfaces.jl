@@ -1,9 +1,11 @@
 module iGraphCInterfaces
 
 # load required modules
+using Distributed
 using DataFrames
 using Graphs
 using Libdl
+using SharedArrays
 using SparseArrays
 # local modules
 using SupportFunctions
@@ -76,6 +78,13 @@ Reformat a weighted graph adjacency matrix & weights for c interaction +
     initialize membership vector
 
 # Constructs
+
+```
+format_sparse_adjmat_for_c(
+    graph::SupportFunctions.Graph,
+    vec_weights::Union{Vector{Float64}, Vector{Int64}, Nothing} = nothing
+)
+```
 
 # Function Arguments
 
@@ -163,7 +172,8 @@ end
 
 
 """
-Get a binary colocation vector from a membership vector and an array giving vertex indices by edge.
+Get a binary colocation vector from a membership vector and an array giving
+    vertex indices by edge.
 
 # Conctructs
 
@@ -175,7 +185,9 @@ get_binary_colocation_vec_from_membership_vec(
 ```
 
 # Function Arguments
-- `arr_vertex_inds_by_edge`: array giving vertex indices by edge; vertex indices for i are contained in the first column, while vertex indices for j are contained in the second column.
+- `arr_vertex_inds_by_edge`: array giving vertex indices by edge; vertex indices
+    for i are contained in the first column, while vertex indices for j are
+    contained in the second column.
 - `vector_membership`: vertex-wise vector of community membership
 """
 function get_binary_colocation_vec_from_membership_vec(
@@ -273,6 +285,16 @@ function get_membership_from_community_vectors(
 
     dict_community_membership = build_dict(df_communities)
     vector_membership = get.((dict_community_membership, ), vector_vertices_ordered, nothing)
+
+    # deal with singletons if necessary
+    if nothing in vector_membership
+        inds = findall(x -> isa(x, Nothing), vector_membership)
+        j = maximum(vector_membership) + 1
+        for ind in inds
+            vector_membership[ind] = j
+            j += 1
+        end
+    end
 
     return df_communities, vector_membership
 end
@@ -606,10 +628,11 @@ function igraph_leiden(
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
+    dict_c_inputs::Union{Dict{Symbol, Vector}, Nothing} = nothing,
     vec_weights::Union{Array{Float64, 1}, Nothing} = nothing,
     kwargs...
 )
-    dict_c_inputs = format_sparse_adjmat_for_c(graph, vec_weights)
+    dict_c_inputs = isa(dict_c_inputs, Nothing) ? format_sparse_adjmat_for_c(graph, vec_weights) : dict_c_inputs
 
     mem = copy(dict_c_inputs[:mem])
 
@@ -708,7 +731,10 @@ function igraph_leiden_multi(
             n_iterations = n_iterations
         );
 
-        array_edges[:, i] = get_binary_colocation_vec_from_membership_vec(arr_vertex_inds_by_edge, Int64.(v_member))
+        array_edges[:, i] = get_binary_colocation_vec_from_membership_vec(
+            arr_vertex_inds_by_edge,
+            Int64.(v_member)
+        )
 
         t2 = time()
         t_elapse = round(t2 - t1, digits = 2)

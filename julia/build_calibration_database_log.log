@@ -1,0 +1,126 @@
+┌ Info: Injection not found in build_dict: mapping multivalued image as lists.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:359
+┌ Info: Injection not found in build_dict: mapping multivalued image as lists.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:359
+┌ Info: Starting read of ACS5 data for state 'Ohio'
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:680
+┌ Info: Directory '/Users/jsyme/Documents/PRGS/Dissertation/computing/data/ACS_2020/Ohio_Tracts_Block_Groups_Only' found. It will not be overwritten.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1548
+┌ Info: Directory '/Users/jsyme/Documents/PRGS/Dissertation/computing/data/ACS_2020/2020_5yr_Summary_FileTemplates' found. It will not be overwritten.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1548
+┌ Info: 
+│ 	Starting file 'e20205oh0001000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0001000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0001000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0026000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0026000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0026000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0027000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0027000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0027000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0042000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0042000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0042000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0044000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0044000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0044000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0058000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0058000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0058000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0072000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0072000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0072000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'e20205oh0081000.txt':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'e20205oh0081000.txt' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'e20205oh0081000.txt' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'g20205oh.csv':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'g20205oh.csv' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'g20205oh.csv' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: Splitting output into levels 'block_group' and 'tract'
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:816
+┌ Info: Done.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:825
+┌ Info: Starting read of PL-94 data for state 'Ohio'
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:680
+┌ Info: Directory '/Users/jsyme/Documents/PRGS/Dissertation/computing/data/Census_2020/pl94/oh2020.pl' found. It will not be overwritten.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1548
+┌ Info: 
+│ 	Starting file 'oh000012020.pl':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'oh000012020.pl' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'oh000012020.pl' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: 
+│ 	Starting file 'ohgeo2020.pl':
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:753
+┌ Info: 
+│ Read/split/write of 'ohgeo2020.pl' complete.
+└ @ SupportFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/SupportFunctions.jl:1465
+┌ Info: 
+│ File 'ohgeo2020.pl' complete.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:787
+┌ Info: Splitting output into levels 'block'
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:816
+┌ Info: Done.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:825
+┌ Info: Aggregate similarity fields found in build_grouped_census_data and aggregate_fields_from_sim_fields == true. Aggregating to new fields.
+│ 	Note that aggregate fields should be defined in similarity_fields.attribute_similarity_fields_group_id in order to be used.
+└ @ CensusGeoFunctions /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/CensusGeoFunctions.jl:897
+┌ Info: building experimental design...
+└ @ Main /Users/jsyme/Documents/PRGS/Dissertation/computing/julia_districting/julia/build_calibration_metrics_database.jl:99

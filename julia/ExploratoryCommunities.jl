@@ -446,7 +446,8 @@ end
 
 
 """
-Calculate the Average Overlap Fraction metric for multiple input components characterizing a tessellation and targets.
+Calculate the Average Overlap Target Ratio (AORT) metric for multiple input
+    components characterizing a tessellation and targets.
 
 # Constructs
 
@@ -465,17 +466,26 @@ calculate_metric_aotr(
 
 # Function Arguments
 - `df`: input dataframe used to calculate AOTR
-- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
-- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
-- `fields_area_tile`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each tile (or district) feature
+- `fields_area_overlaying_target`: fields giving component areas (or other
+    values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as
+    fields_area_overlaying_target--giving areas (or other values, such as
+    population) for each target feature
+- `fields_area_tile`: fields--with same conceptual ordering as
+    fields_area_overlaying_target--giving areas (or other values, such as
+    population) for each tile (or district) feature
 - `field_id_overlay`: key for overlay features
 - `field_id_target`: key for target features
 
 
 # Keyword Arguments
 
-- `field_appendage`: Internal use variable for intermediate calculations. Should only be changed from `:WEIGHTED_RATIO` if known conflicts exist with other fields.
-- `fields_metric`: Field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend `ESI_` to `fields_area_target`
+- `field_appendage`: Internal use variable for intermediate calculations. Should
+    only be changed from `:WEIGHTED_RATIO` if known conflicts exist with other
+    fields.
+- `fields_metric`: Field names for output metrics in the same order as paired
+    inputs (fields_area_overlaying_target and fields_area_target). If nothing,
+    will prepend `ESI_` to `fields_area_target`
 
 """
 function calculate_metric_aotr(
@@ -538,16 +548,23 @@ calculate_metric_esi(
 
 # Function Arguments
 - `df`: input dataframe used to calculate ESI
-- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
-- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
+- `fields_area_overlaying_target`: fields giving component areas (or other
+    values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as
+    fields_area_overlaying_target--giving areas (or other values, such as
+    population) for each target feature
 - `field_id_overlay`: key for overlay features
 - `field_id_target`: key for target features
 
 
 # Keyword Arguments
 
-- `field_appendage`: Internal use variable for intermediate calculations. Should only be changed from `:FRAC_SQUARED` if known conflicts exist with other fields.
-- `fields_metric`: Field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend `ESI_` to `fields_area_target`
+- `field_appendage`: Internal use variable for intermediate calculations. Should
+    only be changed from `:FRAC_SQUARED` if known conflicts exist with other
+    fields.
+- `fields_metric`: Field names for output metrics in the same order as paired
+    inputs (fields_area_overlaying_target and fields_area_target). If nothing,
+    will prepend `ESI_` to `fields_area_target`
 
 """
 function calculate_metric_esi(
@@ -608,16 +625,23 @@ calculate_metric_uom(
 
 # Function Arguments
 - `df`: input dataframe used to calculate UOM
-- `fields_area_overlaying_target`: fields giving component areas (or other values, such as population) for all components in each target
-- `fields_area_target`: fields--with same conceptual ordering as fields_area_overlaying_target--giving areas (or other values, such as population) for each target feature
+- `fields_area_overlaying_target`: fields giving component areas (or other
+    values, such as population) for all components in each target
+- `fields_area_target`: fields--with same conceptual ordering as
+    fields_area_overlaying_target--giving areas (or other values, such as
+    population) for each target feature
 - `field_id_overlay`: key for overlay features
 - `field_id_target`: key for target features
 
 
 # Keyword Arguments
 
-- `field_appendage`: Internal use variable for intermediate calculations. Should only be changed from `:UNCERTAINTY_BIT` if known conflicts exist with other fields.
-- `fields_metric`: Field names for output metrics in the same order as paired inputs (fields_area_overlaying_target and fields_area_target). If nothing, will prepend `UOM_` to `fields_area_target`
+- `field_appendage`: Internal use variable for intermediate calculations. Should
+    only be changed from `:UNCERTAINTY_BIT` if known conflicts exist with other
+    fields.
+- `fields_metric`: Field names for output metrics in the same order as paired
+    inputs (fields_area_overlaying_target and fields_area_target). If nothing,
+    will prepend `UOM_` to `fields_area_target`
 
 """
 function calculate_metric_uom(
@@ -660,7 +684,8 @@ end
 
 
 """
-Call Python to calculate Census tessellation overlays and fraction of each tile within a given target (targets may be COIs)
+Call Python to calculate Census tessellation overlays and fraction of each tile
+    within a given target (targets may be COIs)
 
 # Constructs
 
@@ -686,17 +711,21 @@ call_block_target_overlay_fractions(
 - `dir_shp`: download location for shapefiles and Census data
 - `fp_out`: file path to save output to
 - `fp_targets`: file path of geo data containing target features
-- `key_target`: field in fp_targets dataset containing the key to identify target features
+- `key_target`: field in fp_targets dataset containing the key to identify
+    target features
 
 # Keyword Arguments
 
 - `fn_py`: name of python script used to generate tessellation/target overlays
-- `geo_level_tessellation`: Census geo level (tessellation) to use to calculate overlays
+- `geo_level_tessellation`: Census geo level (tessellation) to use to calculate
+    overlays
     * `"block"`
     * `"block_group"`
     * `"tract"`
-- `projection_crs_areas`: optional string to pass to Python for calculating areas. If `nothing`, defaults to python default.
-- `read_existing_output`: set to `true` to read data from the file at `fp_out` if it already exists. Default is `false`
+- `projection_crs_areas`: optional string to pass to Python for calculating
+    areas. If `nothing`, defaults to python default.
+- `read_existing_output`: set to `true` to read data from the file at `fp_out`
+    if it already exists. Default is `false`
 """
 function call_block_target_overlay_fractions(
     geodata::CensusStateGeoDataset,
@@ -812,8 +841,11 @@ get_lhc_sample(
 
 # Keyword Arguments
 
-- `vec_intervals`: vector of length d giving transformation bounds (a, b) for each dimension.
-- `gen`: number of generations to use for optimal LHS.
+- `vec_intervals`: vector of length d giving transformation bounds (a, b) for
+    each dimension.
+- `gen`: number of generations to use for optimal LHS. If gen < 1, uses
+    randomLHS
+
 """
 function get_lhc_sample(
     n::Int64,
@@ -828,7 +860,7 @@ function get_lhc_sample(
         vec_intervals = vec_default
     end
 
-    lhs_info = LHCoptim(n, d, gen)
+    lhs_info = (gen < 1) ? LHCoptim(n, d, gen) : randomLHC(n, d)
     scaled_plan = scaleLHC(lhs_info[1], vec_intervals)
 
     return scaled_plan
@@ -838,7 +870,9 @@ end
 
 """
 
-Get LHS table used in exploring over weights. Allows the specification of a multiple "fraction of lhs samples at max" to represent full allocation across multiple dimensions
+Get LHS table used in exploring over weights. Allows the specification of a
+    multiple "fraction of lhs samples at max" to represent full allocation
+    across multiple dimensions
 
 # Constructs
 
@@ -847,6 +881,7 @@ get_lhs_table(
     n::Int64,
     var_names::Union{Vector{String}, Vector{Symbol}},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
+    gen: int = 10,
     max_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 1.0,
     min_val::Union{Real, Float64, Int64, Vector{Real}, Vector{Float64}, Vector{Int64}} = 0.0
 )
@@ -855,22 +890,32 @@ get_lhs_table(
 # Function Arguments
 
 - `n`: number of samples to generate for each element in vec_frac_at_max
-- `var_names`: names of dimensions to generate samples for. Used to name output dataframe
-- `vec_frac_at_max`: Vector that specifies the fraction of samples that can meet the maximum allowable value.
-    * If [0.0], returns a standard set of trials that vary between 0.0 and `max_val` (Default)
-    * A value of [0.0, 0.5] will produce `n` trials for each set (resulting in 2n trials);
-        * In the first set, E[% of trials == max_bound] = 0 (contained within interval)
+- `var_names`: names of dimensions to generate samples for. Used to name output
+    dataframe
+- `vec_frac_at_max`: Vector that specifies the fraction of samples that can meet
+    the maximum allowable value.
+    * If [0.0], returns a standard set of trials that vary between 0.0 and
+        `max_val` (Default)
+    * A value of [0.0, 0.5] will produce `n` trials for each set (resulting in
+        \$2n\$ trials);
+        * In the first set, E[% of trials == max_bound] = 0 (contained within
+            interval)
         * In the second set, E[% of trials == max_bound] = 50%
-    * `Entering` [1] in the vector will result in a single row with all values at the max
+    * `Entering` [1] in the vector will result in a single row with all values
+        at the max
 
 # Keyword Arguments
 
+- `gen`: number of generations to use in LHCOptim. If gen < 1, uses randomLHC
+    instead.
 - `max_val`: maximum value for each sample to take.
     * Enter as a number to apply the same upper bound to all dimensions
-    * Enter as a vector with the same length as `var_names` to apply a unique upper bound to each dimension
+    * Enter as a vector with the same length as `var_names` to apply a unique
+        upper bound to each dimension
 - `min_val`: minimum value for each sample to take.
     * Enter as a number to apply the same lower bound to all dimensions
-    * Enter as a vector with the same length as `var_names` to apply a unique lower bound to each dimension
+    * Enter as a vector with the same length as `var_names` to apply a unique
+        lower bound to each dimension
 
 """
 function get_lhs_table(
@@ -910,7 +955,7 @@ function get_lhs_table(
             vec_bounds = collect(zip(m_0, m_1))
 
             # get sample and overwrite
-            mat_lhs = get_lhc_sample(n, d; vec_intervals = vec_intervals)
+            mat_lhs = get_lhc_sample(n, d; gen = gen, vec_intervals = vec_intervals)
             mat_lhs_all[(ind + 1):(ind + n), :] = bound_value(mat_lhs, vec_bounds)
 
         elseif frac_at_max == 1
@@ -932,7 +977,8 @@ end
 
 
 """
-Support function for iterate_design(). Check the specification of dict_return_type
+Support function for iterate_design(). Checks the specification of
+    dict_return_type
 
 # Constructs
 
@@ -959,7 +1005,8 @@ Returns a tuple of the form
 where:
 
 - `return_type`: type of return. Valid outputs are:
-    * `nothing`: returned if invalid key is entered or invalid path/path type is entered
+    * `nothing`: returned if invalid key is entered or invalid path/path type is
+        entered
     * `CSV`: CSV file
     * `SQLite`: SQLite database path
     * `DataFrame`: in-memory dataframe
@@ -1001,33 +1048,48 @@ end
 
 """
 
-Calculate metrics for a tessellation district configuration (e.g., Census block assignment file) and target polygons (e.g., empirical communities)
+Calculate metrics for a tessellation district configuration (e.g., Census block
+    assignment file) and target polygons (e.g., empirical communities)
 
 # Constructs
 
 
 # Function Arguments
 
-- `df_districts_by_tiles`: `DataFrame` containing tessellation ids (e.g., `GEOID20`) and district assignments
-- `df_population`: `DataFrame` containing tessellation id and population fields used to return population-based metrics
+- `df_districts_by_tiles`: `DataFrame` containing tessellation ids (e.g.,
+    `GEOID20`) and district assignments
+- `df_population`: `DataFrame` containing tessellation id and population fields
+    used to return population-based metrics
 - `df_target_tile_overlays`: `DataFrame`
-- `df_tessellation_areas`: `DataFrame` containing comparable (same projection as `df_target_tile_overlays`) areas for all tessellation elements
-- `geodata`: `CensusStateGeoDataset` containing keys and methods for accessing data
-- `field_id_target`: field used to identify features in the target polygon (e.g., unique ID for empirical communities in calibration mode)
-- `fields_population`: Vector containing population fields in df_population to use to calculate population-based metrics (calculates metric for each field)
+- `df_tessellation_areas`: `DataFrame` containing comparable (same projection
+    as `df_target_tile_overlays`) areas for all tessellation elements
+- `geodata`: `CensusStateGeoDataset` containing keys and methods for accessing
+    data
+- `field_id_target`: field used to identify features in the target polygon
+    (e.g., unique ID for empirical communities in calibration mode)
+- `fields_population`: Vector containing population fields in df_population to
+    use to calculate population-based metrics (calculates metric for each field)
 
 
 # Keyword Arguments
 
-- `field_district`: field in `df_districts_by_tiles` used to identify district membership for each tessellation tile
-- `field_geoid_area`: GEOID field used in `df_tessellation_areas`. If `nothing`, defaults to `geodata.geo_key_by_year`
-- `field_geoid_pop`: GEOID field used in `df_population`. If `nothing`, defaults to `geodata.geo_key`
-- `field_overlay_fraction`: Field used to identify the fraction of each tile that lies within the target feature.
-- `metrics_return`: Metrics to calculate for districts over targets. See [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information.
+- `field_district`: field in `df_districts_by_tiles` used to identify district
+    membership for each tessellation tile
+- `field_geoid_area`: GEOID field used in `df_tessellation_areas`. If `nothing`,
+    defaults to `geodata.geo_key_by_year`
+- `field_geoid_pop`: GEOID field used in `df_population`. If `nothing`, defaults
+    to `geodata.geo_key`
+- `field_overlay_fraction`: Field used to identify the fraction of each tile
+    that lies within the target feature.
+- `metrics_return`: Metrics to calculate for districts over targets. See
+    [Chen et al. 2022](https://law.stanford.edu/publications/turning-communities-of-interest-into-a-rigorous-standard-for-fair-districting/)
+    for more information.
     * `AOTR`: Average Overlap Tile Ratio
     * `:ESI`: Effective Splits Index
     * `:UOM`: Uncertainty of Membership (binary Shannon Entropy)
-- `regex_area_overlay`: Regular expression used to identify the area field in `df_target_tile_overlays`. This is used to derive area fields in `df_target_tile_overlays` and `df_tessellation_areas`.
+- `regex_area_overlay`: Regular expression used to identify the area field in
+    `df_target_tile_overlays`. This is used to derive area fields in
+    `df_target_tile_overlays` and `df_tessellation_areas`.
 """
 function get_target_overlay_metrics(
     df_districts_by_tiles::DataFrame,
@@ -1216,9 +1278,11 @@ get_valid_metrics(
 # Keyword Arguments
 
 - `valid_metrics`: vector of valid metrics. Defaults are
-    * `AOTR`: Average Overlap Tile Ratio (gives area ratio of area of tile overlap with target to area of tile weighted by the tile overlap area as a fraciton of the target's total area)
-    * `ESI`: Effective Split Index (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800)
-    * `UOM`: Uncertainty of Membership (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800)
+    * `AOTR`: Average Overlap Tile Ratio (gives area ratio of area of tile
+        overlap with target to area of tile weighted by the tile overlap area
+        as a fraciton of the target's total area)
+    * `ESI`: Effective Split Index (see [Chen et al. 2021](https://law.stanford.edu/publications/turning-communities-of-interest-into-a-rigorous-standard-for-fair-districting/)
+    * `UOM`: Uncertainty of Membership (see [Chen et al. 2021](https://law.stanford.edu/publications/turning-communities-of-interest-into-a-rigorous-standard-for-fair-districting/)
 
 """
 function get_valid_metrics(

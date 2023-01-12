@@ -4,6 +4,7 @@ module SupportFunctions
 using DataFrames
 using CSV
 using Random
+using LazySets
 using LinearAlgebra
 using Statistics
 using XLSX
@@ -40,6 +41,7 @@ export Graph
 export inner_prod_by_row
 export merge_multi_dfs
 export modify_iterative_df_dictionary!
+export pareto_frontier
 export parse_config
 export print_header
 export print_valid_values
@@ -1155,6 +1157,102 @@ function modify_iterative_df_dictionary!(
             pop!(dictionary, key)
         end
     end
+end
+
+
+
+"""
+Get the Pareto frontier for a two-dimensional space from two vectors or a matrix
+    ([x y]'; i.e., x and y are column vectors)
+
+# Constructs
+
+```
+pareto_frontier(
+    x::Vector{Float64},
+    y::Vector{Float64};
+    objective_orientation::Symbol = :maximize
+)::Union{Matrix{Float64}, Nothing}
+```
+
+```
+pareto_frontier(
+    matrix::Matrix{Float64};
+    kwargs...
+)::Union{Matrix{Float64}, Nothing}
+```
+
+# Function Arguments
+
+- `x`: vector in dimension 1
+- `y`: vector in dimension 2
+- `mat`: matrix with column vectors
+
+
+# Keyword Arguments
+
+- `objective_orientation`: the objective that is to be optimized; valid options
+    are (where \$Z \\in \\mathbb{R}^n\$ is the set of points entered):
+    * `:maximize`: find the frontier where a point \$p\$ is
+        dominated if \$\\exists z \\in Z\\setminus\\{p\\} : p_i < z_i \\forall 1 \\leq i \\leq n\$
+    * `:minimize`: find the frontier where a point \$p\$ is
+        dominated if \$\\exists z \\in Z\\setminus\\{p\\} : p_i > z_i \\forall 1 \\leq i \\leq n\$
+- `return_type`:
+    * `:matrix`: returns a columnar-vector matrix of points in the Pareto
+        frontier
+    * `:index`: returns the vector indices of the poinrts on the frontier
+"""
+function pareto_frontier(
+    x::Vector{Float64},
+    y::Vector{Float64};
+    objective_orientation::Symbol = :maximize,
+    return_type::Symbol = :matrix
+)::Union{Matrix{Float64}, Vector{Int64}, Nothing}
+
+    scalar = (objective_orientation == :minimize) ? -1 : 1
+
+    # get the convex hull, then search for pareto non-dominated points
+    vector_pts_zipped = zip(scalar*x, scalar*y)
+    hull = convex_hull(collect.(vector_pts_zipped))
+    mat_hull = collect(transpose(hcat(hull...)))
+    n_hull = length(hull)
+
+    # initialize points to check as dominators
+    pts_explore = collect(1:n_hull)
+
+    i = 1
+
+    while (length(pts_explore) > 0) & (i <= n_hull)
+
+        vec = hull[i]
+
+        pts_search = pts_explore[pts_explore .!= i]
+        dominated = count(
+            z -> ((z[1] > vec[1]) & (z[2] > vec[2])),
+            hull[pts_explore]
+        ) > 0
+
+        dominated ? setdiff!(pts_explore, [i]) : nothing
+        i += 1
+    end
+
+    if return_type == :matrix
+        return_val = collect(transpose(hcat(hull[pts_explore]...)))
+    elseif return_type == :index
+        vector_pts_hull = [tuple(z...) for z in hull[pts_explore]]
+        return_val = findall(z -> (z in vector_pts_hull), collect(vector_pts_zipped))
+    else
+        return_val = nothing
+    end
+
+    return return_val
+end
+
+function pareto_frontier(
+    matrix::Matrix{Float64};
+    kwargs...
+)::Union{Matrix{Float64}, Vector{Int64}, Nothing}
+    return pareto_frontier(matrix[:, 1], matrix[:, 2]; kwargs...)
 end
 
 

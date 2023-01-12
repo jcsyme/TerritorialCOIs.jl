@@ -106,11 +106,11 @@ struct Configuration
                 if throw_error_q
                     error(str_warn)
                 else
-                    @error(str_warn)
                     return nothing
                 end
             end
         end
+
         function get(key::Symbol)
             return get(String(key))
         end
@@ -134,7 +134,12 @@ struct Configuration
 
 
     ##  use parse_config to read a configuration file and return a dictionary
-    function parse_config(fp_config::String)
+    function parse_config(
+        fp_config::String;
+        configuration_comments::String = "#",
+        configuration_parameter_delimiter::String = ":",
+        configuration_list_delimiter::String = ","
+    )
 
         if ispath(fp_config)
             # read lines from the file
@@ -148,39 +153,44 @@ struct Configuration
                 line = lines[i]
                 if length(line) > 0
                     # check conditions
-                    if string(line[1]) != "#"
+                    if string(line[1]) != configuration_comments
                         # drop comments
-                        line = split(line, "#")[1]
+                        line = split(line, configuration_comments)[1]
                         # next, split on colon
-                        line = split(line, ":")
-                        key = strip(string(line[1]))
-                        value = strip(string(line[2]))
+                        line = split(line, configuration_parameter_delimiter)
 
-                        # split on commas and convert to vector
-                        value = split(value, ",")
-                        # check first value
-                        if tryparse(Float64, value[1]) != nothing
-                            # convert to numeric
-                            value = tryparse.(Float64, value)
-                            value = filter(x -> (x != nothing), value)
-                            # check for integer conversion
-                            if round.(value) == value
-                                value = Int64.(value)
-                            end
+                        if length(line) == 0
+                            nothing
+                        elseif length(line) == 1
+                            @error("Error in line $(i) of configuration file '$(fp_config)': unable to parse due to invalid configuration parameter definition. Check for the delimiter '$(configuration_parameter_delimiter)'")
                         else
-                            # convert to character and return
-                            value = string.(strip.(value))
-                        end
+                            key = strip(string(line[1]))
+                            value = strip(string(line[2]))
 
-                        # remove arrays and convert to boolean if applicable
-                        if length(value) == 1
-                            value = value[1]
-                            if lowercase(string(value)) in ["false", "true"]
-                                value = (lowercase(string(value)) == "true")
+                            # split on commas and convert to vector
+                            value = split(value, configuration_list_delimiter)
+                            # check first value
+                            if !isa(tryparse(Float64, value[1]), Nothing)
+                                # convert to numeric
+                                value = tryparse.(Float64, value)
+                                value = filter(x -> (x != nothing), value)
+                                # check for integer conversion
+                                if round.(value) == value
+                                    value = Int64.(value)
+                                end
+                            else
+                                # convert to character and return
+                                value = string.(strip.(value))
                             end
-                        end
 
-                        dict_out[key] = value
+                            # remove arrays and convert to boolean if applicable
+                            if length(value) == 1
+                                value = value[1]
+                                value = (lowercase(string(value)) in ["false", "true"]) ? (lowercase(string(value)) == "true") : value
+                            end
+
+                            dict_out[key] = value
+                        end
                     end
 
                 end
