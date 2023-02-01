@@ -7,6 +7,7 @@
 `calculate_metric_uom`
 `calculate_metrics`
 `call_block_target_overlay_fractions`
+`get_incomplete_design`
 `get_lhc_sample`
 `get_lhs_table`
 `get_metric_path_from_dict`
@@ -56,6 +57,7 @@ export get_lhc_sample
 export get_lhs_table
 export get_metric_path_from_dict
 export get_target_overlay_metrics
+export get_incomplete_design
 export get_valid_metrics
 export iterate_design
 
@@ -67,6 +69,15 @@ export dict_tmp_mats
 ###    BUILD MODULE    ###
 ###                    ###
 ##########################
+
+##  SHARE INTERNAL VARIABLES
+
+# database tables
+db_table_name_design = "DESIGN"
+db_table_name_metric = "METRIC"
+
+# shared fields
+field_design_key = :primary_id
 
 #TEMP
 dict_tmp_mats = Dict()
@@ -167,7 +178,7 @@ function build_experimental_design(
     dict_additional_parameters::Dict{Symbol, Tuple},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
     dict_group_weight_bounds::Union{Dict{Int64, Tuple{Float64, Float64}}, Dict{Int64, Tuple{Int64, Int64}}, Nothing} = nothing,
-    field_design_key::Symbol = :primary_id,
+    field_design_key::Symbol = field_design_key,
     gen_lhs::Int64 = 10
 )
 
@@ -822,6 +833,80 @@ end
 
 
 """
+Retrieve subset of a design from an existing metric generation database for 
+    design key values that are unfinished.
+
+# Constructs
+
+```
+function get_incomplete_design(
+    db::SQLite.DB,
+    field_design_key::Symbol = $(field_design_key),
+    table_name_design::String = $(db_table_name_design),
+    table_name_metric::String = $(db_table_name_metric)
+)::DataFrame
+```
+
+# Function Arguments
+
+- `db`: SQLite database connection to use to check
+
+
+# Keyword Arguments
+
+- `field_design_key`: primary key for table table_name_design, used to index LHC 
+    scenarios in design and metric tables
+- `table_name_design`: name of the table in `db` containing the design
+- `table_name_metric`: name of the table in `db` containing metrics 
+
+"""
+function get_incomplete_design(
+    db::SQLite.DB,
+    field_design_key::Symbol = field_design_key,
+    table_name_design::String = db_table_name_design,
+    table_name_metric::String = db_table_name_metric
+)::DataFrame
+
+    # check table names
+    table_names = sql_list_tables(db)
+    if !issubset([table_name_design, table_name_metric], table_names)
+        !(table_name_design in table_names) ? @error("Error in get_incomplete_design: table #$(table_name_design) not found in db") : nothing
+        !(table_name_metric in table_names) ? @error("Error in get_incomplete_design: table #$(table_name_metric) not found in db") : nothing
+        return nothing
+    end
+
+    # initialize output and intermediate variables, then try retrieving 
+    df_design_red = nothing
+    df_primary_ids_check = nothing
+
+    try
+        df_primary_ids_check = SQLite.DBInterface.execute(
+            db, 
+            "select distinct $(field_design_key) from $(table_name_metric);"
+        ) |> DataFrame;
+    catch e
+        @error("Error retrieving primary key $(field_design_key) from $(table_name_metric): $(e)")
+    end
+
+    if isa(df_primary_ids_check, DataFrame)
+        primary_ids_keep = join(string.(df_primary_ids_check[:, field_design_key]), ", ")
+        try
+            df_design_red = sql_get_table(
+                db,
+                table_name_design,
+                query_where = "$(field_design_key) not in ($(primary_ids_keep))"
+            )
+        catch e
+            @error("Error retrieving design table $(table_name_design): $(e)")
+        end
+    end
+
+    return df_design_red
+end
+
+
+
+"""
 Build n x d Latin Hypercube Sample
 
 # Constructs
@@ -861,7 +946,7 @@ function get_lhc_sample(
         vec_intervals = vec_default
     end
 
-    lhs_info = (gen < 1) ? LHCoptim(n, d, gen) : randomLHC(n, d)
+    lhs_info = (gen > 1) ? LHCoptim(n, d, gen) : [randomLHC(n, d)]
     scaled_plan = scaleLHC(lhs_info[1], vec_intervals)
 
     return scaled_plan
@@ -1461,7 +1546,8 @@ function iterate_design(
     metrics_return::Vector{Symbol} = nothing,
     n_iterations_leiden::Int64 = -1,
     n_repetitions_leiden::Int64 = 100,
-    subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing
+    subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing,
+    table_name_design::String = db_table_name_design
 )
 
     ##  INITIALIZATION
@@ -1544,7 +1630,7 @@ function iterate_design(
         sql_create_or_append_table_from_df!(
             get(dict_dbs, key, nothing),
             df_design_inputs,
-            "DESIGN"
+            table_name_design
         )
     end
 

@@ -133,7 +133,7 @@ function get_adjacency(tuples_shapes::Array{Array{Tuple{Float64,Float64},1},1}, 
         error("Invalid reporting interval '$(reporting_interval)'--it must be a positive integer.")
     end
 
-    print("\nStarting inference of planar adjacency matrix:\n")
+    print("\nStarting inference of contact adjacency matrix:\n")
 
     t0 = time()
     #initialize dynamic list of shapes, number of edges, and dynamic count of edges that are accounted for
@@ -228,7 +228,7 @@ function get_adjacency_nested(tuples_shapes::Array{Array{Tuple{Float64,Float64},
     end
 
 
-    @info ("\nStarting inference of planar adjacency matrix:\n")
+    @info ("\nStarting inference of contact adjacency matrix:\n")
 
     t0 = time()
     #initialize dynamic list of shapes, number of edges, and dynamic count of edges that are accounted for
