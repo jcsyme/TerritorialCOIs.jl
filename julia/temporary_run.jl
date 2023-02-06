@@ -14,22 +14,7 @@ weights_cur = weights_base;
 addprocs(n_procs)
 fp_tessellation_overlay = joinpath(dir_data, "tessellation_overlays", "oh_blocks_over_comms.csv")
 
-dir_jl = pwd()
-for w in workers()
-    remotecall_fetch(
-        () -> (
-            !(dir_jl in LOAD_PATH) ? push!(LOAD_PATH, dir_jl) : nothing
-        ), w
-    )
-end
 
-for w in workers()
-    remotecall_fetch(
-        () -> Pkg.activate(dir_pkg), w
-    )
-end
-pool = setup_ilm_pool();
-@everywhere using iGraphCInterfacesParallel
 
 
 

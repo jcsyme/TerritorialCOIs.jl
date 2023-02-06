@@ -38,6 +38,7 @@ using Distributed
 using iGraphCInterfaces
 using LatinHypercubeSampling
 using LinearAlgebra
+using SharedArrays
 using SimilarityFieldObjects
 using SimilarityFunctions
 using SparseArrays
@@ -1589,7 +1590,6 @@ function iterate_design(
         df_design_inputs
     )
     n_iter = nrow(df_iterate)
-    array_weights = zeros(graph.dims[2], n_iter)
 
 
     ##  INITIALIZE ITERATANDS
@@ -1637,11 +1637,14 @@ function iterate_design(
 
     ##  ITERATE
 
+    # intialize some iterator inputs -- 
     dict_c_inputs = format_sparse_adjmat_for_c(graph, nothing)
     arr_vertex_inds_by_edge, dict_vert_to_vert_ind, dict_vert_ind_to_vert = get_vertex_indices(
         dict_c_inputs[:adj],
         graph.vertices[:, graph.field_vertex_id]
     )
+    # initialize SharedArray outside of iterator and re-use to avoid cumulative increases in RAM usage -- see https://discourse.julialang.org/t/high-ram-usage/67091
+    array_shared = SharedArray(range(0, graph.dims[1] - 1) .* Int64.(ones((graph.dims[1], n_repetitions_leiden))))
 
     for i in enumerate(df_iterate[:, field_design_key])
         i, p_id = i
@@ -1662,7 +1665,6 @@ function iterate_design(
             [geodata.key_geo],
             dict_group_weights
         )
-        array_weights[:, i] = weights_cur
 
         # get runtime parameters and call Leiden algorithm
         beta = Float64(df_iterate[i, get(dict_fields_params, :beta, :beta)])
@@ -1675,6 +1677,7 @@ function iterate_design(
                 beta,
                 igraph_c_lib;
                 alpha = alpha,
+                array_shared = array_shared,
                 n_repetitions = n_repetitions_leiden,
                 tuple_vert_ind_info = (arr_vertex_inds_by_edge, dict_vert_ind_to_vert),
                 vec_weights = weights_cur

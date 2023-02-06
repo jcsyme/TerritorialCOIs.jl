@@ -1,6 +1,10 @@
 ### !! IMPORTANT!! NEED THIS LINE TO FIND CUSTOM MODULES
 push!(LOAD_PATH, pwd())
 
+using Pkg; 
+dir_pkg = "/home/ec2-user/cois";
+Pkg.activate(dir_pkg)
+
 # for jupyter only
 #ENV["COLUMNS"] = 240
 
@@ -34,14 +38,36 @@ using SQLFunctions
 using SupportFunctions
 using Logging
 
-logger = SimpleLogger(open("log_jl.txt", "w+"))
-global_logger(logger)
-
+#logger = SimpleLogger(open("log_jl.txt", "w+"))
+#global_logger(logger)
 
 # some other checks
 const similarity_function = SimilarityFunction(config.get("similarity_function"));
 const coi_generation_id = "coi_generation_$(now())"
 using Serialization
+
+
+
+n_procs = 48;
+addprocs(n_procs)
+# setup workers
+dir_jl = pwd()
+for w in workers()
+    remotecall_fetch(
+        () -> (
+            !(dir_jl in LOAD_PATH) ? push!(LOAD_PATH, dir_jl) : nothing
+        ), w
+    )
+end
+
+for w in workers()
+    remotecall_fetch(
+        () -> Pkg.activate(dir_pkg), w
+    )
+end
+pool = setup_ilm_pool();
+@everywhere using iGraphCInterfacesParallel
+
 
 
 
@@ -103,3 +129,23 @@ end
 =#
 # initialize the geo-crosswalk
 const df_geo_cw = geo_dataset.get_geo_crosswalk(dir_pl);
+
+
+
+## TEMP
+gamma, beta = (0.0001, 0.01)
+weights_cur = weights_base;
+
+##  SETUP PARALLEL ON VINCENT
+# on Vincnt, ensure that term LD_LIBRARY_PATH=/home/RAND.ORG/jsyme/igraph/lib64 before starting julia
+# also, when running gcc, need to call gcc -xc -fPIC igraph_lib.c -L...
+
+fp_tessellation_overlay = joinpath(dir_data, "tessellation_overlays", "oh_blocks_over_comms.csv")
+
+try
+    @time comm_membership = igraph_leiden_multi_parallel(
+        graph, gamma, beta, igraph_c_lib; n_repetitions = 100, n_iterations = -1, vec_weights = weights_cur
+    )
+catch e
+    @error ("error calling igraph_leiden_multi_parallel: $(e)")
+end
