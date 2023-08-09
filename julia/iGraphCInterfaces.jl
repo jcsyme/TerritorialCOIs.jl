@@ -839,11 +839,17 @@ function igraph_leiden_multi_parallel(
     kwargs...
 )::Vector{Int64}
 
-    # initialize output array
+    # initialize SharedArray
+    #   allow SharedArray to be passed from an outer iterator to avoid RAM buildup (SharedArrays aren't collected after being called within a function)
+    #   see https://discourse.julialang.org/t/high-ram-usage/67091
     n_vertices, n_edges = graph.dims
     init_array = isa(array_shared, Nothing)
     init_array = !init_array ? (size(array_shared) != (n_vertices, n_repetitions)) : init_array
-    array_shared = init_array ? SharedArray(range(0, n_vertices - 1) .* Int64.(ones((n_vertices, n_repetitions)))) : array_shared
+    array_shared = (
+        init_array 
+        ? SharedArray(range(0, n_vertices - 1) .* Int64.(ones((n_vertices, n_repetitions)))) 
+        : array_shared
+    )
 
     # c inputs and vertex indices by edges--note, these can be specified from an outer loop to reduce the need to recalculate every time
     dict_c_inputs = isa(dict_c_inputs, Nothing) ? format_sparse_adjmat_for_c(graph, vec_weights) : dict_c_inputs

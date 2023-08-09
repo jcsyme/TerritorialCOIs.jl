@@ -95,7 +95,7 @@ function sql_get_table(
 )::DataFrame
     
     query_append = isa(query_where, Nothing) ? "" : " where $(query_where)"
-    fields_select = isa(fields_query, Nothing) ? "*" : join(fields_select, ", ")
+    fields_select = isa(fields_query, Nothing) ? "*" : join(fields_query, ", ")
     
     data = SQLite.DBInterface.execute(db, "select * from $(table_name)$(query_append);") |> DataFrame;
     

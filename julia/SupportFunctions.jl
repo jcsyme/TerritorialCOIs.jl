@@ -53,6 +53,7 @@ export retrieve_remote_file!
 export run_decompress_command
 export sort_row_ids
 export str_replace
+export str_with_linewidth
 export track_timer_db
 export try_parse_float
 export tuple_mean
@@ -1942,6 +1943,57 @@ function str_replace(
     end
 
     return str_out
+end
+
+
+"""
+Add line breaks (\\n) to string ``str_in`` to adhere to line width 
+    ``max_width``. Will not break words.
+"""
+function str_with_linewidth(
+    str_in::String, 
+    max_width::Int64
+)::String
+    
+    string_iter = str_in
+    strings_whitespace = [" ", "\t"]
+    
+    string_new = Vector{String}()
+    
+    ind = 1
+    space_cur = 0
+    space_last = 0
+
+    while length(string_iter) > 0
+        last_q = (ind == length(string_iter))
+        whitespace_q = (string_iter[ind:ind] in strings_whitespace) 
+        
+        if whitespace_q | last_q
+            if whitespace_q
+                space_last = (space_last == 0) ? ind : space_cur
+                space_cur = ind
+            end
+
+            if (ind >= max_width) | last_q
+                space_choose = (ind > max_width) ? (
+                    (space_last == 0) ? ind + 1 : space_last
+                ) : (
+                    last_q ? ind + 1 : space_cur
+                )
+
+                push!(string_new, string_iter[1:(space_choose - 1)])
+                string_iter = (space_choose < length(string_iter)) ? string_iter[(space_choose + 1):end] : ""
+
+                ind = 1
+                space_cur = 0
+                space_last = 0
+            end
+        end
+
+        ind += 1
+    end
+
+    return join(string_new, "\n")
 end
 
 

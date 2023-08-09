@@ -8,6 +8,7 @@ using SimilarityFieldObjects
 using SupportFunctions
 
 # export functions and structures
+export get_weight_coefficients
 export get_weights
 export get_weights_groups
 export inner_prod
@@ -186,7 +187,62 @@ end
 #    FUNCTIONS    #
 ###################
 
-##  function to get weights by similarity group
+"""
+Get coefficients to use in weighted sums (normalized)
+
+```
+get_weight_coefficients(
+    vec_weights::Vector{Float64};
+    log_bounds::Tuple{Float64, Float64},
+    log_norm::Bool = true,
+)
+```
+
+##  Function Arguments
+
+- `vec_weights`: vector of weights to renormalize
+
+
+##  Keyword Arguments
+
+- `log_bounds`: bounds to specify on vector if applying log transformation (
+    should be tuple of form (a, b) where a close to 0.0 and b close to 1.0)
+- `log_norm`: if True, will transform vec_weights before renormalization as 
+    f(x) = -log(x) (use if x ~ U(0, 1))
+"""
+function get_weight_coefficients(
+    vec_weights::Vector{Float64};
+    log_bounds::Tuple{Float64, Float64} = (0.00001, 0.99999),
+    log_norm::Bool = true,
+)
+    vec_out = Float64.(vec_weights)
+
+    # apply the log transformation? if all values are 0/1, then ignore
+    if log_norm & !(issubset(Set(vec_out), Set([0.0, 1.0])))
+        vec_out = bound_value(vec_out, log_bounds)
+        vec_out = (-1 .* log.(vec_out))
+    end
+
+    weight_total = sum(vec_out)
+
+    return vec_out, weight_total
+end
+
+
+
+"""
+Get weights by similarity group. 
+
+```
+get_weights_groups(
+    df_sim::DataFrame,
+    similarity_fields::SimilarityFields,
+    fields_key::Array{Symbol, 1}
+)
+```
+
+Returns 
+"""
 function get_weights_groups(
     df_sim::DataFrame,
     similarity_fields::SimilarityFields,
@@ -245,8 +301,6 @@ end
 
 
 
-##  use get_weights to generate the weights before passing to community detection
-
 """
 Retrieve weights along edges based on similarity function, input dataset, and weight groups. Returns a vector v of weights; v_i is the weight associated with row i of df_adjmat.
 
@@ -264,6 +318,8 @@ get_weights(
     field_edge_vi::Symbol = :vertex_i,
     field_edge_vj::Symbol = :vertex_j,
     field_vertex_key::Symbol = :vertex_id,
+    log_norm::Bool = true,
+    return_weight_matrix::Bool = false,
     kwargs...
 )
 ```
@@ -299,6 +355,18 @@ get_weights(
 - `field_edge_vi`: field identifiying vertex i in each edge
 - `field_edge_vj`: field identifiying vertex j in each edge
 - `field_vertex_key`: key to use to idenfity vertices
+- `log_norm`: apply negative log transformation before normalization? 
+    * If `true`, vectors follow a dirichlet distribution and individual 
+        fractions tend to be right-skewed, bunching near 0. However, testing 
+        shows this approach shows a higher frequency of high-valued fractions in 
+        addition to higher variance, both of which better support factor 
+        analysis and bootstrap calibration.
+        See `https://stats.stackexchange.com/questions/14059/generate-uniformly-distributed-weights-that-sum-to-unity` for more.
+    * If `false`, individual factor distributions have a higher density near 0.5
+        and high values of fractions are generally absent with higher numbers of
+        dimensions.
+- `return_weight_matrix`: return the matrix of weights (ordered by similarity
+    group) instead of a vector of weights?
 - `kwargs`: passed to `similarity_function.func`
 """
 function get_weights(
@@ -312,21 +380,42 @@ function get_weights(
     field_edge_vi::Symbol = :vertex_i,
     field_edge_vj::Symbol = :vertex_j,
     field_vertex_key::Symbol = :vertex_id,
+    log_norm::Bool = true,
+    return_weight_matrix::Bool = false,
     kwargs...
 )
     # operate on a copy to improve speed in selection and filtering
     df_cp_data_by_vertex = copy(df_data_by_vertex)
+
     # get groups and check that the input weight dictionary is well-defined
-    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_cp_data_by_vertex, similarity_fields, fields_key)
+    dict_group_to_fields, dict_field_to_group = get_weights_groups(
+        df_cp_data_by_vertex, 
+        similarity_fields, 
+        fields_key
+    )
     groups = sort(collect(keys(dict_group_to_fields)))
-    dict_sim_groups_to_weights = (length(dict_sim_groups_to_weights) == 0) ? Dict(zip(groups, ones(length(groups)))) : dict_sim_groups_to_weights
+
+    dict_sim_groups_to_weights = (
+        (length(dict_sim_groups_to_weights) == 0) 
+        ? Dict(zip(groups, ones(length(groups)))) 
+        : dict_sim_groups_to_weights
+    )
     check_keys!(dict_sim_groups_to_weights, groups)
 
     # get similarity fields and weights to be used in function
     fields_similarity = vcat([dict_group_to_fields[x] for x in groups]...)
-    vec_similarity_weights = [dict_sim_groups_to_weights[x] for x in groups]
-    weight_total = sum(vec_similarity_weights)
+    vec_similarity_weights = Vector{Float64}([dict_sim_groups_to_weights[x] for x in groups])
 
+    # apply weight transformation and retrieve denominator (weight_total)
+    vec_similarity_weights, weight_total = get_weight_coefficients(
+        vec_similarity_weights;
+        log_norm = log_norm,
+    )
+    dict_weights = Dict(
+        (i[2], vec_similarity_weights[i[1]]/weight_total) 
+        for i in enumerate(groups)
+    )
+    
     # verify vertex data frame
     fields_by_vertex = [[field_vertex_key]; fields_similarity]
     check_fields!(df_cp_data_by_vertex, fields_by_vertex)
@@ -349,20 +438,33 @@ function get_weights(
 
     # weight similarity between groups, not within them (e.g., weight language, ethnicity, etc.)
     vec_w = zeros(nrow(df_edges))
+    arr_weights_out = return_weight_matrix ? Float64.(zeros(nrow(df_edges), length(groups))) : nothing
+
     # parallelize this?
-    for group in groups
+    for group in enumerate(groups)
+        
+        group_ind, group = group
+
         # get field indices
-        fields_ext = dict_group_to_fields[group]
+        fields_ext = get(dict_group_to_fields, group, nothing)
+        weight_group = get(dict_weights, group, nothing)        
+        (isa(fields_ext, Nothing) | isa(weight_group, Nothing)) ? continue : nothing
+
         field_inds_i = get.((dict_field_inds_i, ), fields_ext, -1)
         field_inds_j = get.((dict_field_inds_j, ), fields_ext, -1)
-        #
+
+        # get similarity function value
         vec_w_cur = similarity_function.func(
             mat_i[:, field_inds_i],
             mat_j[:, field_inds_j],
             ones(length(fields_ext));
             kwargs...
         )
-        vec_w += (dict_sim_groups_to_weights[group]/weight_total)*vec_w_cur
+        vec_w += vec_w_cur*weight_group
+
+        if return_weight_matrix
+            arr_weights_out[:, group_ind] = vec_w_cur
+        end
     end
 
     df_cp_data_by_vertex = nothing
@@ -370,7 +472,9 @@ function get_weights(
     mat_i = nothing
     mat_j = nothing
 
-    return vec_w
+    out = return_weight_matrix ? (vec_w, arr_weights_out) : vec_w
+
+    return out
 end
 
 # dispatch using a graph object

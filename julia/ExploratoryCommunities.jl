@@ -139,8 +139,9 @@ build_experimental_design(
     n_lhs::Int64,
     dict_additional_parameters::Dict{Symbol, Tuple},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
-    dict_group_weight_bounds::Union{Dict{Symbol, Tuple{Float64, Float64}}, Dict{Symbol, Tuple{Int64, Int64}}, Nothing} = nothing,
-    field_design_key = :primary_id
+    dict_group_weight_bounds::Union{Dict{Int64, Tuple{Float64, Float64}}, Dict{Int64, Tuple{Int64, Int64}}, Nothing} = nothing,
+    field_design_key::Symbol = field_design_key,
+    gen_lhs::Int64 = -1,
 )
 ```
 
@@ -171,7 +172,8 @@ build_experimental_design(
     * If `Nothing`, defaults to (0.0, 1.0) for all sample groups.
     * Groups not defined in `dict_group_weights` default to (0.0, 1.0)
 - `field_design_key`: field to use as the primary key
-- `gen_lhs`: integer parameter passed to LHCoptim as `gen = gen_lhs`
+- `gen_lhs`: integer parameter passed to LHCoptim as `gen = gen_lhs`. If < 1,
+    then generates using random LHS.
 """
 function build_experimental_design(
     similarity_fields::SimilarityFields,
@@ -1421,6 +1423,7 @@ iterate_design(
     dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
     district_id_prepend::Symbol = :COI,
     field_design_key::Symbol = :primary_id,
+    log_norm::Bool = true,
     metrics_return::Vector{Symbol} = nothing,
     n_iterations_leiden::Int64 = -1,
     n_repetitions_leiden::Int64 = 100,
@@ -1511,6 +1514,9 @@ iterate_design(
 - `district_id_prepend`: prepended to each community index in the block
     assignment file
 - `field_design_key`: field used as a primary key for iteration scenarios
+- `log_norm`: use log-normed lhs samples for setting weights? Increases variance
+    of similarity fractions, with some fractions getting closer to 1, but 
+    factor distributions are closer to exponential.
 - `metrics_return`: metrics to return. If nothing, returns all available. See
     `get_target_overlay_metrics` for more information on available metrics.
 - `n_iterations_leiden`: number of iteratios of the Leiden algorithm to execute.
@@ -1536,7 +1542,6 @@ function iterate_design(
     df_tessellation_areas::DataFrame,
     field_target_key::Symbol,
     fields_population::Vector{Symbol},
-    # default arguments
     dict_return_types::Dict{Symbol, Union{String, Nothing}};
     # keyword arguments
     alpha::Float64 = 0.95,
@@ -1544,11 +1549,12 @@ function iterate_design(
     dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
     district_id_prepend::Symbol = :COI,
     field_design_key::Symbol = :primary_id,
+    log_norm::Bool = true,
     metrics_return::Vector{Symbol} = nothing,
     n_iterations_leiden::Int64 = -1,
     n_repetitions_leiden::Int64 = 100,
     subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing,
-    table_name_design::String = db_table_name_design
+    table_name_design::String = db_table_name_design,
 )
 
     ##  INITIALIZATION
@@ -1560,6 +1566,7 @@ function iterate_design(
         push!(fields_req_design_inputs, dict_fields_params[k])
     end
     push!(fields_req_design_inputs, field_design_key)
+
     # check the design inputs
     try
         check_fields!(df_design_inputs, fields_req_design_inputs)
@@ -1576,6 +1583,7 @@ function iterate_design(
     rt_metric, fp_metric = get_metric_path_from_dict(dict_return_types, :Metric)
     rt_vat, fp_vat = get_metric_path_from_dict(dict_return_types, :VAT)
     all_return_types = [x for x in keys(dict_return_types) if x in [:Metric, :VAT]]
+
     # check if paths need to be removed
     isa(fp_metric, String) ? ((ispath(fp_metric) & !append_tables) ? rm(fp_metric) : nothing) : nothing
     isa(fp_vat, String) ? ((ispath(fp_vat) & !append_tables) ? rm(fp_vat) : nothing) : nothing
@@ -1584,6 +1592,7 @@ function iterate_design(
     dict_design_fields_to_group, df_design_basic = build_basic_sf_group_design_table(similarity_fields)
     fields_design_group_weights = sort(collect(keys(dict_design_fields_to_group)))
     groups = get.((dict_design_fields_to_group, ), fields_design_group_weights, nothing)
+
     # prepare design for iteration
     df_iterate = isa(subset_primary_keys, Nothing) ? df_design_inputs : filter(
         x -> (x[field_primary_key] in subset_primary_keys),
@@ -1643,7 +1652,10 @@ function iterate_design(
         dict_c_inputs[:adj],
         graph.vertices[:, graph.field_vertex_id]
     )
-    # initialize SharedArray outside of iterator and re-use to avoid cumulative increases in RAM usage -- see https://discourse.julialang.org/t/high-ram-usage/67091
+    #
+    # initialize SharedArray outside of iterator and re-use to avoid cumulative increases in RAM usage
+    #   see https://discourse.julialang.org/t/high-ram-usage/67091
+    #
     array_shared = SharedArray(range(0, graph.dims[1] - 1) .* Int64.(ones((graph.dims[1], n_repetitions_leiden))))
 
     for i in enumerate(df_iterate[:, field_design_key])
@@ -1663,7 +1675,8 @@ function iterate_design(
             similarity_function,
             similarity_fields,
             [geodata.key_geo],
-            dict_group_weights
+            dict_group_weights;
+            log_norm = log_norm,
         )
 
         # get runtime parameters and call Leiden algorithm
