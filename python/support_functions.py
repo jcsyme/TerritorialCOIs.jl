@@ -173,11 +173,11 @@ def sql_table_to_df(
     query_append: str = None
 ) -> pd.DataFrame:
     """
-        Query a database, retrieve a table, and convert it to a dataframe.
-        - engine: SQLalchemy Engine used to create a connection and query the database
-        - table_name: the table in the database to query
-        - fields_select: a list of fields to select or a string of fields to select (comma-delimited). If None, return all fields.
-        - query_append: any restrictions to place on the query (e.g., where). If None, return all records.
+    Query a database, retrieve a table, and convert it to a dataframe.
+    - engine: SQLalchemy Engine used to create a connection and query the database
+    - table_name: the table in the database to query
+    - fields_select: a list of fields to select or a string of fields to select (comma-delimited). If None, return all fields.
+    - query_append: any restrictions to place on the query (e.g., where). If None, return all records.
     """
 
     # check table names

@@ -180,9 +180,13 @@ function build_experimental_design(
     n_lhs::Int64,
     dict_additional_parameters::Dict{Symbol, Tuple},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
-    dict_group_weight_bounds::Union{Dict{Int64, Tuple{Float64, Float64}}, Dict{Int64, Tuple{Int64, Int64}}, Nothing} = nothing,
+    dict_group_weight_bounds::Union{
+        Dict{Int64, Tuple{Float64, Float64}}, 
+        Dict{Int64, Tuple{Int64, Int64}}, 
+        Nothing
+    } = nothing,
     field_design_key::Symbol = field_design_key,
-    gen_lhs::Int64 = 10
+    gen_lhs::Int64 = 10,
 )
 
     # check input dictionary
@@ -199,19 +203,27 @@ function build_experimental_design(
 
     # build some maps for the design
     dict_design_fields_to_group, df_design = build_basic_sf_group_design_table(similarity_fields)
-    fields_design_group_weights = sort(collect(keys(dict_design_fields_to_group)))
     fields_ord = names(df_design)
     fields_ord_sym = Symbol.(fields_ord)
     groups_ord = get.((dict_design_fields_to_group, ), fields_ord_sym, 0)
 
     # initialize weight bounds dictionary
-    dict_bounds_min = get(similarity_fields.attribute_similarity_fields_group_id.field_maps, "$(similarity_fields.attribute_similarity_fields_group_id.key)_to_weight_range_min", nothing)
-    dict_bounds_max = get(similarity_fields.attribute_similarity_fields_group_id.field_maps, "$(similarity_fields.attribute_similarity_fields_group_id.key)_to_weight_range_max", nothing)
+    dict_bounds_min = get(
+        similarity_fields.attribute_similarity_fields_group_id.field_maps, 
+        "$(similarity_fields.attribute_similarity_fields_group_id.key)_to_weight_range_min", 
+        nothing
+    )
+    dict_bounds_max = get(
+        similarity_fields.attribute_similarity_fields_group_id.field_maps, 
+        "$(similarity_fields.attribute_similarity_fields_group_id.key)_to_weight_range_max", 
+        nothing
+    )
     bounds_base = zip(
         get.((dict_bounds_min, ), groups_ord, 0.0),
         get.((dict_bounds_max, ), groups_ord, 1.0)
     ) |> collect
     dict_field_bounds = Dict{Symbol, Tuple{Float64, Float64}}(zip(fields_ord_sym, bounds_base))
+
     # map the groups to field names and update field bounds
     if !isa(dict_group_weight_bounds, Nothing)
         dict_group_to_design_fields = build_dict_inverse(dict_design_fields_to_group)

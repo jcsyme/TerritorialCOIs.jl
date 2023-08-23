@@ -209,12 +209,14 @@ get_weight_coefficients(
     should be tuple of form (a, b) where a close to 0.0 and b close to 1.0)
 - `log_norm`: if True, will transform vec_weights before renormalization as 
     f(x) = -log(x) (use if x ~ U(0, 1))
+- `return_vector_only`: set to tru to return the vector only (no tuple)
 """
 function get_weight_coefficients(
     vec_weights::Vector{Float64};
     log_bounds::Tuple{Float64, Float64} = (0.00001, 0.99999),
     log_norm::Bool = true,
-)
+    return_vector_only::Bool = false,
+)::Union{Tuple{Vector{Float64}, Float64}, Vector{Float64}}
     vec_out = Float64.(vec_weights)
 
     # apply the log transformation? if all values are 0/1, then ignore
@@ -225,7 +227,9 @@ function get_weight_coefficients(
 
     weight_total = sum(vec_out)
 
-    return vec_out, weight_total
+    out = return_vector_only ? vec_out : (vec_out, weight_total)
+
+    return out
 end
 
 

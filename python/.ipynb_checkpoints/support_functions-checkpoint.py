@@ -1,8 +1,11 @@
+import logging
+import numpy as np
 import os, os.path
 import pandas as pd
-import numpy
-from typing import Union
 import sqlalchemy
+from typing import *
+import warnings
+
 
 
 
@@ -52,6 +55,8 @@ def check_fields(df,
         else:
             return False
 
+
+
 # check that a dictionary contains the required keys
 def check_keys(dict_in, keys):
     s_keys_dict = set(dict_in.keys())
@@ -61,6 +66,7 @@ def check_keys(dict_in, keys):
     else:
         fields_missing = format_print_list(s_keys_check - s_keys_dict)
         raise KeyError(f"Required keys {fields_missing} not found in the dictionary.")
+
 
 
 ##  check path and create a directory if needed
@@ -80,8 +86,86 @@ def check_path(
     else:
         return None
 
-    
-    
+
+
+# clean geo key to fixed width string
+def clean_geo_key(
+    x: Union[int, str],
+    field_width: Union[int, None] = None
+) -> str:
+    str_out = str(x)
+
+    if field_width is not None:
+        field_width = int(field_width)
+        str_out = str_out.rjust(field_width, "0")
+        str_out = str_out[0 : field_width]
+
+    return str_out
+
+
+
+def _optional_log(
+    logger: Union[logging.Logger, None],
+    msg: str,
+    type_log: str = "log",
+    warn_if_none: bool = True,
+    **kwargs
+):
+    """
+    Log using logging.Logger if an object is defined; Otherwise, no action.
+
+    Function Arguments
+    ------------------
+    - logger: logging.Logger object used to log events. If None, no action is taken
+    - msg: msg to pass in log
+
+    Keyword Arguments
+    -----------------
+    - type_log: type of log to execute. Acceptable values are:
+        * "critical": logger.critical(msg)
+        * "debug": logger.debug(msg)
+        * "error": logger.error(msg)
+        * "info": logger.info(msg)
+        * "log": logger.log(msg)
+        * "warning": logger.warning(msg)
+    - warn_if_none: pass a message through warnings.warn() if logger is None
+    - **kwargs: passed as logger.METHOD(msg, **kwargs)
+
+    See https://docs.python.org/3/library/logging.html for more information on Logger methods and calls
+    """
+    if isinstance(logger, logging.Logger):
+
+        valid_type_log = [
+            "critical",
+            "debug",
+            "error",
+            "info",
+            "log",
+            "warning"
+        ]
+
+        if type_log not in valid_type_log:
+            warnings.warn(f"Warning in optional_log: log type '{type_log}' not found. Defaulting to type 'log'.")
+            type_log = "log"
+
+        if type_log == "critical":
+            logger.critical(msg, **kwargs)
+        elif type_log == "debug":
+            logger.debug(msg, **kwargs)
+        elif type_log == "error":
+            logger.error(msg, **kwargs)
+        elif type_log == "info":
+            logger.info(msg, **kwargs)
+        elif type_log == "warning":
+            logger.warning(msg, **kwargs)
+        else:
+            logger.log(msg, **kwargs)
+
+    elif warn_if_none:
+        warnings.warn(f"Warning passed from optional_log: {msg}.")
+
+
+
 def sql_table_to_df(
     engine: sqlalchemy.engine.Engine,
     table_name: str,
@@ -89,11 +173,11 @@ def sql_table_to_df(
     query_append: str = None
 ) -> pd.DataFrame:
     """
-        Query a database, retrieve a table, and convert it to a dataframe.
-        - engine: SQLalchemy Engine used to create a connection and query the database
-        - table_name: the table in the database to query
-        - fields_select: a list of fields to select or a string of fields to select (comma-delimited). If None, return all fields.
-        - query_append: any restrictions to place on the query (e.g., where). If None, return all records.
+    Query a database, retrieve a table, and convert it to a dataframe.
+    - engine: SQLalchemy Engine used to create a connection and query the database
+    - table_name: the table in the database to query
+    - fields_select: a list of fields to select or a string of fields to select (comma-delimited). If None, return all fields.
+    - query_append: any restrictions to place on the query (e.g., where). If None, return all records.
     """
 
     # check table names
