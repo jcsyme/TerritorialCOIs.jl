@@ -829,7 +829,7 @@ function igraph_leiden_multi_parallel(
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
-    alpha::Float64 = 0.95,
+    alpha::Float64 = 0.975,
     array_shared::Union{SharedArray, Nothing} = nothing,
     dict_c_inputs::Union{Dict{Symbol, Vector}, Nothing} = nothing,
     n_iterations::Int64 = -1,

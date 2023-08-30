@@ -48,7 +48,7 @@ using Serialization
 
 
 
-n_procs = 48;
+n_procs = 8;
 addprocs(n_procs)
 # setup workers
 dir_jl = pwd()

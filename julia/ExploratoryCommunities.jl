@@ -83,6 +83,9 @@ field_design_key = :primary_id
 #TEMP
 dict_tmp_mats = Dict()
 
+
+
+
 """
 
 Build basic design table for similarity field groups: all == 1, then kroenicker delta_{ij} for i, j in 1:n_sf_groups
@@ -92,34 +95,149 @@ Build basic design table for similarity field groups: all == 1, then kroenicker 
 ```
 build_basic_sf_group_design_table(
     similarity_fields::SimilarityFields;
-    field_prepend::Union{String, Nothing, Symbol} = nothing
+    dict_additional_parameters::Union{Dict{Symbol, Tuple}, Nothing} = nothing,
+    field_prepend::Union{String, Nothing, Symbol} = nothing,
+    n_lhs::Union{Int64, Nothing} = nothing,
 )
 ```
 
 # Function Arguments
 
-- `similarity_fields`: SimilarityFields object containing information on similarity fields and associated groupings
+- `similarity_fields`: SimilarityFields object containing information on 
+    similarity fields and associated groupings
 
 # Keyword Arguments
 
+- `dict_additional_parameters`: dictionary containing groups to sample over. If nothing, does not perform sampling. Must map variables to ranges. Tuple has four elements, taking the form
+
+    `(min, nominal, max, n_lhs)`
+
 - `field_prepend`: string to prepend to output fields by similarity field group
     * If `nothing` (default), uses `similarity_fields.attribute_similarity_fields_group_id.key`
-
+- `n_lhs`: number of LHC samples to use for additional parameters
 """
 function build_basic_sf_group_design_table(
     similarity_fields::SimilarityFields;
-    field_prepend::Union{String, Nothing, Symbol} = nothing
+    dict_additional_parameters::Union{Dict{Symbol, Tuple}, Nothing} = nothing,
+    field_prepend::Union{String, Nothing, Symbol} = nothing,
+    n_lhs::Union{Int64, Nothing} = nothing,
 )
     # some initialization
     all_groups = similarity_fields.attribute_similarity_fields_group_id.key_values
-    field_prepend = isa(field_prepend, Nothing) ? String(similarity_fields.attribute_similarity_fields_group_id.key) : String(field_prepend)
+    field_prepend = (
+        isa(field_prepend, Nothing) 
+        ? String(similarity_fields.attribute_similarity_fields_group_id.key) 
+        : String(field_prepend)
+    )
 
-    # build data
-    m = Matrix(I(length(all_groups)))
-    m = vcat(ones(1, length(all_groups)), m)
+    n_lhs = isa(n_lhs, Nothing) ? -1 : n_lhs
+    
+    # check additional parameters
+    params_check = (
+        isa(dict_additional_parameters, Nothing) 
+        ? [] 
+        : collect(keys(dict_additional_parameters))
+    )
+    vec_params_lhs = Vector{Symbol}()
+    vec_params_single_values = Vector{Symbol}()
+    
+    for k in params_check
+        
+        # check tuple specification
+        tup = get(dict_additional_parameters, k, nothing)
+        drop_q = !(length(tup) in [1, 3]) # one indicates a single value, 3 indicates LHS
+        
+        if !drop_q & (length(tup) == 3)
+            min, nominal, max = tup
+            
+            if n_lhs <= 1
+                tup = (nominal, )
+                dict_additional_parameters[k] = tup
+            else
+                # check tuple
+                drop_q |= (min > nominal)
+                drop_q |= (nominal > max)
+                drop_q |= (min > max)
+            end
+        end
+        
+        drop_q ? pop!(dict_additional_parameters, k) : nothing
+        (!drop_q & (length(tup) == 1)) ? push!(vec_params_single_values, k) : nothing
+        (!drop_q & (length(tup) == 3)) ? push!(vec_params_lhs, k) : nothing
+    end
+    
+    # sort
+    sort!(vec_params_lhs)
+    sort!(vec_params_single_values)
+    
+    # order
+    table_lhs_base = nothing
+    
+    if (length(vec_params_lhs) > 0) & (n_lhs > 1)
+
+        vec_max_bounds = [
+            get(dict_additional_parameters, k, nothing)[3]
+            for k in vec_params_lhs
+        ]
+        vec_min_bounds = [
+            get(dict_additional_parameters, k, nothing)[1]
+            for k in vec_params_lhs
+        ]
+        
+        # get the lhs base
+        table_lhs_base = get_lhs_table(
+            n_lhs,
+            vec_params_lhs,
+            [0.0];
+            gen = -1,
+            min_val = vec_min_bounds,
+            max_val = vec_max_bounds
+        )
+        
+    end
+    
+    
+    # loop over factors to build
     fields = [Symbol("$(field_prepend)_$(x)") for x in all_groups]
+    n_groups = length(all_groups)
+    
+    if !isa(table_lhs_base, Nothing)
+        # build output data frames
+        m = [
+            hcat(
+                DataFrame(
+                    (k == 1) ? ones(n_lhs, n_groups) : zeros(n_lhs, n_groups),
+                    fields
+                ),
+                table_lhs_base
+            )
+            for k in 1:(n_groups + 1)
+        ]
+        
+        for k in 2:(n_groups + 1)
+            m[k][:, fields[k - 1]] .= 1.0
+        end
+        
+        m = vcat(m...)
+    
+    else
+        m = Matrix(I(length(all_groups)))
+        m = vcat(ones(1, length(all_groups)), m)
+        m = DataFrame(m, fields)
+    end
+    
+    
+    # add any additional factors
+    for k in vec_params_single_values
+        val = get(dict_additional_parameters, k, nothing)
+        if !isa(val, Nothing)
+            m[!, k] .= val[1]
+        end
+    end
+    
+
     # data frame + output dictionary mapping fields to the group
-    m = DataFrame(m, fields)
+    
     dict_fields_to_group = Dict(zip(fields, all_groups))
 
     return dict_fields_to_group, m
@@ -129,7 +247,8 @@ end
 
 """
 
-Build an experimental design to use to generate different community configurations.
+Build an experimental design to use to generate different community 
+    configurations.
 
 # Constructors
 
@@ -139,7 +258,11 @@ build_experimental_design(
     n_lhs::Int64,
     dict_additional_parameters::Dict{Symbol, Tuple},
     vec_frac_at_max::Vector{Float64} = Vector{Float64}([0.0]);
-    dict_group_weight_bounds::Union{Dict{Int64, Tuple{Float64, Float64}}, Dict{Int64, Tuple{Int64, Int64}}, Nothing} = nothing,
+    dict_group_weight_bounds::Union{
+        Dict{Int64, Tuple{Float64, Float64}}, 
+        Dict{Int64, Tuple{Int64, Int64}}, 
+        Nothing
+    } = nothing,
     field_design_key::Symbol = field_design_key,
     gen_lhs::Int64 = -1,
 )
@@ -147,9 +270,12 @@ build_experimental_design(
 
 # Function Arguments
 
-- `similarity_fields`: SimilarityFields object containing information on similarity fields and associated groupings
-- `n_lhs`: number of lhs samples to generate for each element of `vec_frac_at_max`
-- `dict_additional_parameters`: dictionary with additional parameters to sample. Takes the following structure:
+- `similarity_fields`: SimilarityFields object containing information on 
+    similarity fields and associated groupings
+- `n_lhs`: number of lhs samples to generate for each element of 
+    `vec_frac_at_max`. Set to 1 to generate none
+- `dict_additional_parameters`: dictionary with additional parameters to sample. 
+    Takes the following structure:
 
     ```
     dict_additional_parameters = Dict{Symbol, Tuple}(
@@ -159,21 +285,31 @@ build_experimental_design(
     )
     ```
 
-- `vec_frac_at_max`: Vector that specifies the fraction of samples that can meet the maximum allowable value.
-    * If [0.0], returns a standard set of trials that vary between 0.0 and `max_val` (Default)
-    * A value of [0.0, 0.5] will produce `n` trials for each set (resulting in 2n trials);
-        * In the first set, E[% of trials == max_bound] = 0 (contained within interval)
+- `vec_frac_at_max`: Vector that specifies the fraction of samples that can meet 
+    the maximum allowable value.
+    * If [0.0], returns a standard set of trials that vary between 0.0 and 
+        `max_val` (Default)
+    * A value of [0.0, 0.5] will produce `n` trials for each set (resulting in 
+        2n trials);
+        * In the first set, E[% of trials == max_bound] = 0 (contained within 
+            interval)
         * In the second set, E[% of trials == max_bound] = 50%
-    * Entering [1] in the vector will result in a single row with all values at the max
+    * Entering [1] in the vector will result in a single row with all values at 
+        the max
 
 # Keyword Arguments
 
-- `dict_group_weights`: optional dictionary mapping input groups to sampling bounds.
+- `dict_group_weight_bounds`: optional dictionary mapping input groups to 
+    sampling bounds.
     * If `Nothing`, defaults to (0.0, 1.0) for all sample groups.
     * Groups not defined in `dict_group_weights` default to (0.0, 1.0)
 - `field_design_key`: field to use as the primary key
 - `gen_lhs`: integer parameter passed to LHCoptim as `gen = gen_lhs`. If < 1,
     then generates using random LHS.
+- `include_basic`: include the basic (one-at-a-time) component?
+- `n_lhs_basic`: number of LHS to include in 
+    `build_basic_sf_group_design_table()`; guides how many samples are generated
+    for fixed-parameters (one-at-a-time)
 """
 function build_experimental_design(
     similarity_fields::SimilarityFields,
@@ -187,22 +323,37 @@ function build_experimental_design(
     } = nothing,
     field_design_key::Symbol = field_design_key,
     gen_lhs::Int64 = 10,
+    include_basic::Bool = true,
+    n_lhs_basic::Union{Int64, Nothing} = nothing,
 )
 
     # check input dictionary
     keys_ap_drop = Vector{Symbol}()
+    keys_ap_single = Vector{Symbol}()
     for k in keys(dict_additional_parameters)
         tup = dict_additional_parameters[k]
-        if !((length(tup) == 3) & isa(tup, Tuple))
-            push!(keys_ap_drop, k)
-        elseif (tup[2] < tup[1]) | (tup[2] > tup[3]) | (tup[3] < tup[1])
-            push!(keys_ap_drop, k)
+
+        drop_q = false
+        if !isa(tup, Tuple)
+            drop_q = true
+        elseif (length(tup) == 3)
+            drop_q = (tup[2] < tup[1]) | (tup[2] > tup[3]) | (tup[3] < tup[1])
+        elseif (length(tup) == 1)
+            drop_q = true
+            push!(keys_ap_single, k)
         end
+
+        drop_q ? push!(keys_ap_drop, k) : nothing
     end
+
     keys_ap_keep = setdiff(collect(keys(dict_additional_parameters)), keys_ap_drop)
 
     # build some maps for the design
-    dict_design_fields_to_group, df_design = build_basic_sf_group_design_table(similarity_fields)
+    dict_design_fields_to_group, df_design = build_basic_sf_group_design_table(
+        similarity_fields;
+        dict_additional_parameters = copy(dict_additional_parameters),
+        n_lhs = n_lhs_basic,
+    )
     fields_ord = names(df_design)
     fields_ord_sym = Symbol.(fields_ord)
     groups_ord = get.((dict_design_fields_to_group, ), fields_ord_sym, 0)
@@ -238,29 +389,48 @@ function build_experimental_design(
     # add nominal values and bounds
     for key in sort(keys_ap_keep)
         tup = get(dict_additional_parameters, key, (0.0, 0.5, 1.0))
-        #tup = isa(tup, Nothing) ? (0.0, 0.5, 1.0) : tup
-        df_design[!, key] .= tup[2]
+        # tup = isa(tup, Nothing) ? (0.0, 0.5, 1.0) : tup
+        # df_design[!, key] .= tup[2]
+
         # get bounds and update dictionary and fields
         bounds = (Float64(tup[1]), Float64(tup[3]))
         merge!(dict_field_bounds, Dict(key => bounds))
-        push!(fields_ord, String(key))
+
+        key_str = String(key)
+        !(key_str in fields_ord) ? push!(fields_ord, key_str) : nothing
     end
+
+
+    # append the exploratory component HEREHERE
+    fields_lhs = [x for x in names(df_design) if !(Symbol(x) in keys_ap_single)]
+    fields_lhs = Vector{String}(fields_lhs)
 
     # get min/max for all sample fields
     vec_min_lhs_bounds, vec_max_lhs_bounds = zip(
-        get.((dict_field_bounds, ), Symbol.(names(df_design)), ((0.0, 1.0), ))...
+        get.((dict_field_bounds, ), Symbol.(fields_lhs), ((0.0, 1.0), ))...
     ) |> collect
 
-    # append the exploratory component HEREHERE
     df_design_append = get_lhs_table(
         n_lhs,
-        names(df_design),
+        fields_lhs,
         vec_frac_at_max;
         gen = gen_lhs,
         min_val = collect(vec_min_lhs_bounds),
         max_val = collect(vec_max_lhs_bounds)
     )
-    df_design = vcat(df_design, df_design_append)
+    
+    # add single-valued keys
+    for k in keys_ap_single
+        val = get(dict_additional_parameters, k, nothing)
+        isa(val, Nothing) ? continue : nothing
+        df_design_append[!, k] .= val[1]
+    end
+
+    df_design = (
+        include_basic
+        ? vcat(df_design, df_design_append[:, names(df_design)])
+        : df_design_append[:, names(df_design)]
+    )
 
     # add the key and order output
     df_design[!, field_design_key] = 0:(nrow(df_design) - 1)
@@ -1625,6 +1795,7 @@ function iterate_design(
     db_key_metric = nothing
     db_key_vat = nothing
     keys_write_design_to_sql = []
+
     if (rt_metric == :SQLite) & (rt_vat == :SQLite) & (fp_metric === fp_vat)
         dict_dbs[:ALL] = SQLite.DB(fp_metric)
         db_key_metric = :ALL
