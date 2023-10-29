@@ -81,8 +81,31 @@ end
 
 
 
-##  array of points
-function shape_to_array(shape::Shapefile.Polygon; concatenate_q::Bool = true)
+"""
+Convert a Shapefile.Polygon to an array
+
+##  Constructs
+
+```
+shape_to_array(
+    shape::Shapefile.Polygon; 
+    concatenate_q::Bool = true
+)
+```
+
+##  Function Arguments
+
+- `shape`: Shapefile polygon to convert
+
+
+##  Keyword Arguments
+
+- `concatenate_q`: concatenate outputs?
+"""
+function shape_to_array(
+    shape::Shapefile.Polygon; 
+    concatenate_q::Bool = true
+)
     out = shapefile_point_to_array.(collect(shape.points))
     out = concatenate_q ? hcat(out...) : out
 

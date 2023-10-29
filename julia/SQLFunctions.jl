@@ -40,10 +40,18 @@ sql_create_or_append_table_from_df!(
 )
 ```
 
+```
+sql_create_or_append_table_from_df!(
+    db::SQLite.DB,
+    dict_tables::Dict,
+) 
+```
+
 # Function Arguments
 
 - `db`: database to write to (`SQLite.DB` object)
 - `df_in`: DataFrame to write
+- `dict_tables`: dictionary mapping table name to data frame to write
 - `table_name`: Name of table to write to in database
 """
 function sql_create_or_append_table_from_df!(
@@ -65,6 +73,35 @@ function sql_create_or_append_table_from_df!(
 
     return 0
 end
+
+# dictionary implementation
+function sql_create_or_append_table_from_df!(
+    db::SQLite.DB,
+    dict_tables::Dict,
+)   
+    for key in keys(dict_tables)
+
+        df_out = get(dict_tables, key, nothing)
+        !isa(df_out, DataFrame) ? continue : nothing
+        table = String(key)
+
+        sql_create_or_append_table_from_df!(db, df_out, table)
+    end
+    # check tables and create if necessary
+    if !(table_name in sql_list_tables(db))
+        schema = sql_table_schema_from_df(df_in)
+        SQLite.createtable!(db, table_name, schema)
+    end
+
+    try
+        SQLite.load!(df_in, db, table_name)
+    catch e
+        @error("Error in create_or_append_sqlite_table_from_df!(): $(e)")
+    end
+
+    return 0
+end
+
 
 
 

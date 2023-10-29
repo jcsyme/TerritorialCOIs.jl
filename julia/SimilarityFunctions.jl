@@ -93,8 +93,30 @@ function similarity_euclidean(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 
 end
 
 
-##  get the normalized angle (divided by pi/2) between population categories with weights vec_sim_weights
-function similarity_normalized_angle(matrix_1::Array{Int64, 2}, matrix_2::Array{Int64, 2}, vec_sim_weights::Array{Float64, 1}; replace_nans::Float64 = 0.5)
+"""
+## Information
+
+Get the normalized angle (divided by pi/2) between population categories with 
+    weights vec_sim_weights
+
+
+## Constructs
+
+```
+function similarity_normalized_angle(
+    matrix_1::Array{Int64, 2}, 
+    matrix_2::Array{Int64, 2}, 
+    vec_sim_weights::Array{Float64, 1}; 
+    replace_nans::Float64 = 0.5
+)
+```
+"""
+function similarity_normalized_angle(
+    matrix_1::Array{Int64, 2}, 
+    matrix_2::Array{Int64, 2}, 
+    vec_sim_weights::Array{Float64, 1}; 
+    replace_nans::Float64 = 0.5
+)
 
     # validate similarity components
     validate_similarity_components!(matrix_1, matrix_2, vec_sim_weights)
@@ -152,9 +174,14 @@ struct SimilarityFunction
         end
 
         """
-            func(m_i::Array{Int64, 2}, m_j::Array{Int64, 2}, vec_field_weights::Array{Float64, 2}; kwargs...)
+        func(m_i::Array{Int64, 2}, m_j::Array{Int64, 2}, vec_field_weights::Array{Float64, 2}; kwargs...)
         """
-        function func(m_i::Array{Int64, 2}, m_j::Array{Int64, 2}, vec_field_weights::Array{Float64, 1}; kwargs...)
+        function func(
+            m_i::Array{Int64, 2}, 
+            m_j::Array{Int64, 2}, 
+            vec_field_weights::Array{Float64, 1}; 
+            kwargs...
+        )
 
             if function_name == "cosine"
                 dict_kwargs = check_kwargs(similarity_cosine; kwargs...)

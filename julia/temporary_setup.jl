@@ -101,6 +101,17 @@ const weights_base = get_weights(
 
 field_key_target = Symbol(config.get(:key_calibration_targets))
 fp_targets = check_path(config.get(:fp_calibration_targets), false)
+
+fp_tessellation_overlay = joinpath(dir_data, "tessellation_overlays", "oh_blocks_over_comms.csv")
+const df_overlay, df_tessellation_areas = call_block_target_overlay_fractions(
+    geo_dataset,
+    dir_py,
+    dir_geo_shp,
+    fp_tessellation_overlay,
+    fp_targets,
+    field_key_target;
+    read_existing_output = true
+);
 #=
 const df_overlay, df_tessellation_areas = call_block_target_overlay_fractions(
     geo_dataset,
@@ -140,12 +151,57 @@ weights_cur = weights_base;
 # on Vincnt, ensure that term LD_LIBRARY_PATH=/home/RAND.ORG/jsyme/igraph/lib64 before starting julia
 # also, when running gcc, need to call gcc -xc -fPIC igraph_lib.c -L...
 
-fp_tessellation_overlay = joinpath(dir_data, "tessellation_overlays", "oh_blocks_over_comms.csv")
 
 try
     @time comm_membership = igraph_leiden_multi_parallel(
-        graph, gamma, beta, igraph_c_lib; n_repetitions = 100, n_iterations = -1, vec_weights = weights_cur
-    )
+        graph, 
+        gamma, 
+        beta, 
+        igraph_c_lib; 
+        alpha = 0.975,
+        n_repetitions = 100, 
+        n_iterations = -1, 
+        vec_weights = weights_cur,
+    );
+
+    @info ("Successful completion of igraph_leiden_multi_parallel")
 catch e
     @error ("error calling igraph_leiden_multi_parallel: $(e)")
+end
+
+
+coi_generation_id_str = replace(replace(coi_generation_id, ":" => ""), "." => "-")
+fp_sql_calibration_database_out = replace(fp_sql_calibration_database, ".sqlite" => "_$(coi_generation_id_str).sqlite")
+
+df_design = read_csv(
+    joinpath(dir_out, "calibration_20230830", "design_calibration.csv"),
+    true
+)
+
+if false
+
+    coi_generation_id = "coi_generation_2023-08-31T07:22:03.330"
+    coi_generation_id_str = "coi_generation_2023-08-31T072203-330"
+    inds = 2*collect(1:5300) .- 1;
+    df_design_run = df_design[inds, :]
+    dfi = iterate_design(
+        df_design_run,
+        df_similarity,
+        graph,
+        sim_fields,
+        similarity_function,
+        igraph_c_lib,
+        df_geo_cw,
+        geo_dataset,
+        df_overlay,
+        df_tessellation_areas,
+        :entry_ID,
+        Vector{Symbol}([sim_fields.field_pop_total]),
+        Dict{Symbol, Union{String, Nothing}}(
+            :Metric => fp_sql_calibration_database_out
+            #:VAT => fp_sql_calibration_database_out
+        ),
+        metrics_return = Symbol.(config.get(:calibration_metrics));
+        alpha = 0.98,
+    );
 end

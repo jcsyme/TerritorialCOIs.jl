@@ -54,6 +54,7 @@ export calculate_metric_esi
 export calculate_metric_uom
 export calculate_metrics
 export call_block_target_overlay_fractions
+export get_design_normed
 export get_lhc_sample
 export get_lhs_table
 export get_metric_path_from_dict
@@ -727,7 +728,10 @@ end
 
 
 """
-Calculate the Effective Splits Index metric (see [Chen et al. 2021](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more information) for multiple input components characterizing a tessellation and targets.
+Calculate the Effective Splits Index metric (see [Chen et al. 2021](
+    https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3828800) for more 
+    information) for multiple input components characterizing a tessellation and 
+    targets.
 
 # Constructs
 
@@ -748,8 +752,7 @@ calculate_metric_esi(
 - `fields_area_overlaying_target`: fields giving component areas (or other
     values, such as population) for all components in each target
 - `fields_area_target`: fields--with same conceptual ordering as
-    fields_area_overlaying_target--giving areas (or other values, such as
-    population) for each target feature
+    fields_area_overlaying_target--giving measures for each target feature
 - `field_id_overlay`: key for overlay features
 - `field_id_target`: key for target features
 
@@ -759,10 +762,11 @@ calculate_metric_esi(
 - `field_appendage`: Internal use variable for intermediate calculations. Should
     only be changed from `:FRAC_SQUARED` if known conflicts exist with other
     fields.
+- `field_metric_prepend`: prependage to measure field name that is added to
+    metric output fields
 - `fields_metric`: Field names for output metrics in the same order as paired
     inputs (fields_area_overlaying_target and fields_area_target). If nothing,
     will prepend `ESI_` to `fields_area_target`
-
 """
 function calculate_metric_esi(
     df::DataFrame,
@@ -771,10 +775,10 @@ function calculate_metric_esi(
     field_id_overlay::Symbol,
     field_id_target::Symbol;
     field_appendage::Symbol = :FRAC_SQUARED,
-    fields_metric::Union{Vector{Symbol}, Nothing} = nothing
+    fields_metric::Union{Vector{Symbol}, Nothing} = nothing,
+    field_metric_prepend::String = "ESI_",
 )
     # check field specifiations
-    field_metric_prepend = "ESI_"
     fields_metric = isa(fields_metric, Nothing) ? Symbol.(field_metric_prepend.*(String.(fields_area_target))) : fields_metric
     if !(length(Set([length(fields_area_overlaying_target), length(fields_area_target), length(fields_metric)])) == 1)
         @error("Error in calculate_esi: invalid specification of fields_area_overlaying_target, fields_area_target, and fields_metric. These inputs should all have the same length. Check input vectors.")
@@ -1087,6 +1091,68 @@ function get_incomplete_design(
     end
 
     return df_design_red
+end
+
+
+
+"""
+# Information
+
+Normalize a design 
+
+
+# Constructs
+
+```
+function get_design_normed(
+    df_design::DataFrame,
+    fields_renorm::Union{Vector{String}, Vector{Symbol}};
+    kwargs...
+)
+```
+
+##  Function Arguments
+
+- `df_design`: DataFrame containing LHC samples
+- `fields_renorm`: fields in `df_design` to normalize
+
+##  Keyword Arguments
+
+- `kwargs`: passed to `get_weight_coefficients()`
+
+"""
+function get_design_normed(
+    df_design::DataFrame,
+    fields_renorm::Union{Vector{String}, Vector{Symbol}};
+    kwargs...
+)
+    
+    # get a matrix and coefficients
+    mat = Matrix(df_design[:, fields_renorm])
+    mat_coeffs = get_weight_coefficients.(
+        collect.(eachrow(mat)); 
+        return_vector_only = true, 
+        kwargs...
+    );
+    mat_coeffs = hcat(mat_coeffs...);
+    
+    # normalize
+    norm = sum.(eachcol(mat_coeffs));
+    norm = collect(transpose(hcat([norm]...)));
+    mat_coeffs = collect(transpose(mat_coeffs ./ norm));
+
+    # convert to data frame
+    df_design_out = select(df_design, Not(Symbol.(fields_renorm)));
+    df_design_out = hcat(
+        df_design_out,
+        DataFrame(
+            mat_coeffs,
+            Symbol.(fields_renorm)
+        )
+    )
+    
+    return df_design_out
+
 end
 
 
