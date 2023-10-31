@@ -1,0 +1,11 @@
+field_pl94,field_display,field_display_compressed,denom_devices,total_field_q,mutex_category,mutex_category_color
+P0010001,Total Population,Total Population,1,1,Total,Greens
+P0010003,White alone,White alone,1,0,Race,Blues
+P0010004,Black or African American alone,Black or African American\nalone,1,0,Race,Blues
+P0010005,American Indian and Alaska Native alone,American Indian and Alaska\nNative alone,1,0,Race,Blues
+P0010006,Asian alone,Asian alone,1,0,Race,Blues
+P0010007,Native Hawaiian and Other Pacific Islander alone,Native Hawaiian and Other\nPacific Islander alone,1,0,Race,Blues
+P0010008,Some Other Race alone,Some Other Race alone,1,0,Race,Blues
+P0010009,Two or more races,Two or more races,1,0,Race,Blues
+P0020002,Hispanic or Latino,Hispanic or Latino,1,0,Ethnicity,Purples
+P0020003,Not Hispanic or Latino,Not Hispanic or Latino,1,0,Ethnicity,Purples
