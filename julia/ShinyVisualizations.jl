@@ -10,7 +10,7 @@ using Dates
 using CSV
 # local modules
 using CensusGeoFunctions
-using DataStructures
+using COIDataStructures
 using SupportFunctions
 using ShapefileOperations
 

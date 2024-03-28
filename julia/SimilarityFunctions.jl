@@ -110,6 +110,7 @@ function similarity_normalized_angle(
     replace_nans::Float64 = 0.5
 )
 ```
+
 """
 function similarity_normalized_angle(
     matrix_1::Array{Int64, 2}, 

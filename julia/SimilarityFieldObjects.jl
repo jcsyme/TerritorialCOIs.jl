@@ -3,7 +3,7 @@ module SimilarityFieldObjects
 # load required modules
 using DataFrames
 # local modules
-using DataStructures
+using COIDataStructures
 using SupportFunctions
 
 # export functions and structures

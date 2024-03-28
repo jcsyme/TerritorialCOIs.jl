@@ -28,7 +28,7 @@ using Statistics
 include("setup_analysis.jl")
 using CensusGeoFunctions
 using GetCensusCOIs
-using DataStructures
+using COIDataStructures
 using ExploratoryCommunities
 using iGraphCInterfaces
 using InferAdjacencies

@@ -4,7 +4,7 @@ module CensusGeoFunctions
 using DataFrames
 using Shapefile
 # local modules
-using DataStructures
+using COIDataStructures
 using ShapefileOperations
 using SimilarityFieldObjects
 using SupportFunctions

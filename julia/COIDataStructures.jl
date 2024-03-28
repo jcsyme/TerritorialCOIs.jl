@@ -1,5 +1,5 @@
 
-module DataStructures
+module COIDataStructures
 
 # load required modules
 using DataFrames

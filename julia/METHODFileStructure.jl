@@ -4,7 +4,7 @@ using DataFrames
 
 # local modules
 using CensusGeoFunctions
-using DataStructures
+using COIDataStructures
 using SupportFunctions
 using iGraphCInterfaces
 

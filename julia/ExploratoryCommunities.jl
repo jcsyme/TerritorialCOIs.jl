@@ -33,7 +33,7 @@ module ExploratoryCommunities
 # load required modules
 using CensusGeoFunctions
 using DataFrames
-using DataStructures
+using COIDataStructures
 using Distributed
 using iGraphCInterfaces
 using LatinHypercubeSampling

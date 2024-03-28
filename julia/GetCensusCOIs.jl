@@ -9,7 +9,7 @@ using DataFrames
 using Shapefile
 # local modules
 using CensusGeoFunctions
-using DataStructures
+using COIDataStructures
 using InferAdjacencies
 using SimilarityFieldObjects
 using SupportFunctions
