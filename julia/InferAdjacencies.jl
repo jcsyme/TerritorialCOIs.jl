@@ -1,4 +1,4 @@
-
+#=
 module InferAdjacencies
 
 # load required modules
@@ -17,7 +17,7 @@ export infer_adjacency_matrix
 
 export ts_temp
 export s_temp
-
+=#
 ##########################
 ###                    ###
 ###    BUILD MODULE    ###
@@ -367,4 +367,4 @@ function infer_adjacency_matrix(
     return df_out
 end
 
-end
+# end

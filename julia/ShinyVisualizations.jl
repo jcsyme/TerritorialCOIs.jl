@@ -1,7 +1,7 @@
 ################################
 #    SHINY ShinyVisualizations #
 ################################
-
+#=
 module ShinyVisualizations
 
 # load required modules
@@ -24,7 +24,7 @@ export build_tool_attribute_sample
 export format_session_key_as_directory
 export generate_session_key
 export ShinyVizualizationData1
-
+=#
 
 ##########################
 ###                    ###
@@ -370,4 +370,4 @@ struct ShinyVizualizationData1
 
 end
 
-end
+# end

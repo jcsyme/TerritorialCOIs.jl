@@ -1,3 +1,4 @@
+#=
 module METHODFileStructure
 
 using DataFrames
@@ -9,8 +10,8 @@ using SupportFunctions
 using iGraphCInterfaces
 
 
-export METHODFileStructure3
-
+export METHODFileStructure
+=#
 
 
 fp_file = abspath(@__FILE__)
@@ -367,4 +368,4 @@ end
 
 
 # end the module
-end
+#end

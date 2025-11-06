@@ -1,5 +1,6 @@
-module iGraphCInterfaces
+#module iGraphCInterfaces
 
+#=
 # load required modules
 using Distributed
 using DataFrames
@@ -23,7 +24,7 @@ export igraph_leiden!
 export igraph_leiden
 export igraph_leiden_multi
 export igraph_leiden_multi_parallel
-
+==#
 
 
 ##########################
@@ -82,7 +83,7 @@ Reformat a weighted graph adjacency matrix & weights for c interaction +
 
 ```
 format_sparse_adjmat_for_c(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     vec_weights::Union{Vector{Float64}, Vector{Int64}, Nothing} = nothing
 )
 ```
@@ -97,7 +98,7 @@ format_sparse_adjmat_for_c(
 
 """
 function format_sparse_adjmat_for_c(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     vec_weights::Union{Vector{Float64}, Vector{Int64}, Nothing} = nothing
 )
 
@@ -410,7 +411,13 @@ struct iGraphCLib
             fp_lib_igraph_leiden = joinpath(dir_bin, lib_name)
             fp_lib_igraph_leiden_dylib = "$(fp_lib_igraph_leiden).$(Libdl.dlext)"
             if !ispath(fp_lib_igraph_leiden_dylib)
-                generate_c_lib!(fp_igraph_lib_c, fp_lib_igraph_leiden, fp_lib_igraph_leiden_dylib, dir_igraph_headers, dir_igraph_libs)
+                generate_c_lib!(
+                    fp_igraph_lib_c,
+                    fp_lib_igraph_leiden,
+                    fp_lib_igraph_leiden_dylib, 
+                    dir_igraph_headers, 
+                    dir_igraph_libs
+                )
             end
 
             return fp_igraph_lib_c, fp_lib_igraph_leiden, fp_lib_igraph_leiden_dylib
@@ -443,7 +450,7 @@ struct iGraphCLib
             c_code_cd = read(fp_c_file, String)
 
             # compile the c library
-            comm = `gcc -fPIC -I$(dir_igraph_headers) -L$(dir_igraph_libs) -ligraph -O3 -msse3 -xc -shared -o $(fp_lib_out_dylib) -`
+            comm = `gcc -arch arm64 -fPIC -I$(dir_igraph_headers) -L$(dir_igraph_libs) -ligraph -O3 -msse3 -xc -shared -o $(fp_lib_out_dylib) -`
             #comm = `gcc $(fp_c_file) -fPIC -I$(dir_igraph_headers) -L$(dir_igraph_libs) -ligraph -O3 -msse3 -xc -shared -o $(fp_lib_out_dylib)`
 
             open(comm, "w") do f
@@ -569,8 +576,8 @@ function igraph_leiden!(
             return v_member, quality
         end
 
-    catch
-        @error("Error calling $(symbol_c_lib) from $(igraph_c_lib.fp_lib_igraph_leiden_dylib). Check the library.")
+    catch e
+        @error("Error calling $(symbol_c_lib) from $(igraph_c_lib.fp_lib_igraph_leiden_dylib). Check the library: $(e)")
     end
 end
 
@@ -626,7 +633,7 @@ igraph_leiden(
 
 """
 function igraph_leiden(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
@@ -663,7 +670,7 @@ Repeat the Leiden algorithm (Traag et al. 2019) multiple times, then filter
 
 ```
 igraph_leiden_multi(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
@@ -677,7 +684,7 @@ igraph_leiden_multi(
 
 # Function Arguments
 
-- `graph`: graph containing vertex and edge data (SupportFunctions.Graph)
+- `graph`: graph containing vertex and edge data (SFGraph)
 - `resolution_parameter`: resolution parameter to use in the Leiden algorithm
 - `beta`: randomness parameter to use in Leiden algorithm
 - `igraph_c_lib`: iGraphCLib object used to call igraph
@@ -694,7 +701,7 @@ igraph_leiden_multi(
     nothing, uses ones.
 """
 function igraph_leiden_multi(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
@@ -778,7 +785,7 @@ Repeat the Leiden algorithm (Traag et al. 2019) multiple times, then filter
 
 ```
 igraph_leiden_multi_parallel(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
@@ -792,7 +799,7 @@ igraph_leiden_multi_parallel(
 
 # Function Arguments
 
-- `graph`: graph containing vertex and edge data (SupportFunctions.Graph)
+- `graph`: graph containing vertex and edge data (SFGraph)
 - `resolution_parameter`: resolution parameter to use in the Leiden algorithm
 - `beta`: randomness parameter to use in Leiden algorithm
 - `igraph_c_lib`: iGraphCLib object used to call igraph
@@ -825,7 +832,7 @@ igraph_leiden_multi_parallel(
     nothing, uses ones.
 """
 function igraph_leiden_multi_parallel(
-    graph::SupportFunctions.Graph,
+    graph::SFGraph,
     resolution_parameter::Float64,
     beta::Float64,
     igraph_c_lib::iGraphCLib;
@@ -905,4 +912,4 @@ end
 
 
 # end the module
-end
+#end

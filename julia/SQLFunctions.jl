@@ -12,6 +12,7 @@
 
 
 """
+#=
 module SQLFunctions
 
 using CSV
@@ -23,7 +24,7 @@ export sql_create_or_append_table_from_df!
 export sql_get_table
 export sql_list_tables
 export sql_table_schema_from_df
-
+=#
 
 
 
@@ -191,4 +192,4 @@ end
 
 
 # end the module
-end
+# end

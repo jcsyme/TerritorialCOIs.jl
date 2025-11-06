@@ -1,15 +1,15 @@
 
-module COIDataStructures
-
 # load required modules
-using DataFrames
+#using DataFrames
+
+#=
 # local modules
 using SupportFunctions
 
 # export functions and structures
 export AttributeTable
 export Configuration
-
+=#
 
 ##########################
 ###                    ###
@@ -204,4 +204,3 @@ struct Configuration
     end
 end
 
-end

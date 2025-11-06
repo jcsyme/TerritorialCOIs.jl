@@ -1,12 +1,15 @@
 # this package is used to to build the adjacency matrix from a shapefile
 
 
-module GetCensusCOIs
+#module GetCensusCOIs
 
+#=
 # load required modules
 using CSV
 using DataFrames
 using Shapefile
+
+
 # local modules
 using CensusGeoFunctions
 using COIDataStructures
@@ -19,7 +22,7 @@ export build_all_graph_data
 export prepare_sparse_adjmat
 export read_adjmat
 export retrieve_adjacency_matrix
-
+=#
 
 
 ##########################
@@ -82,12 +85,13 @@ function prepare_sparse_adjmat(
     sparse_adjmat = sparse_adjmat[:, [:vertex_i, :vertex_j, field_w]]
     rename!(sparse_adjmat, field_w => :weight)
     sort!(sparse_adjmat, [:vertex_i, :vertex_j])
+
     sparse_adjmat[!, :edge_id] = Int64.(0:(nrow(sparse_adjmat) - 1))
     sparse_adjmat[!, :vertex_i] = Int64.(sparse_adjmat[!, :vertex_i])
     sparse_adjmat[!, :vertex_j] = Int64.(sparse_adjmat[!, :vertex_j])
     select!(sparse_adjmat, [:edge_id, :vertex_i, :vertex_j, :weight])
 
-    graph_out = Graph(
+    graph_out = SFGraph(
         df_vid,
         sparse_adjmat;
         field_edge_id = :edge_id,
@@ -332,4 +336,4 @@ function build_all_graph_data(
     return graph_out, dict_simfield_level, dict_simfield_source, df_sim
 end
 
-end
+#end

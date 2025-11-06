@@ -1,3 +1,4 @@
+#=
 module SimilarityFieldObjects
 
 # load required modules
@@ -8,7 +9,7 @@ using SupportFunctions
 
 # export functions and structures
 export SimilarityFields
-
+=#
 
 ##########################
 ###                    ###
@@ -77,4 +78,4 @@ struct SimilarityFields
 end
 
 
-end
+#end

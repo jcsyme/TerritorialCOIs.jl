@@ -1,8 +1,9 @@
-module CensusGeoFunctions
 
 # load required modules
 using DataFrames
 using Shapefile
+
+#=
 # local modules
 using COIDataStructures
 using ShapefileOperations
@@ -13,8 +14,8 @@ using SupportFunctions
 export CensusStateGeoDataset
 export clean_geo_id
 export get_state_geodata!
-export fips_component_from_fips
-
+export fips_component_from_fip
+=#
 
 ##########################
 ###                    ###
@@ -1289,4 +1290,4 @@ function get_state_geodata!(
 end
 
 
-end
+

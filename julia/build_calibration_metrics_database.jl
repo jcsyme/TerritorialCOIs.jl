@@ -62,82 +62,84 @@ function main()
     df_attribute_similarity_fields_group_id = nothing
     df_similarity_fields = nothing
 
-# get adjacency and similarity data
-@info
-const df_adjmat = retrieve_adjacency_matrix(geo_dataset, dir_geo_adjmats, dir_geo_shp);
-const graph, dict_simfield_to_level, dict_simfield_to_source, df_similarity = build_all_graph_data(
-    geo_dataset,
-    df_adjmat,
-    Dict(:pl94 => dir_pl, :acs5 => dir_acs),
-    sim_fields
-);
+    # get adjacency and similarity data
+    @info
+    const df_adjmat = retrieve_adjacency_matrix(geo_dataset, dir_geo_adjmats, dir_geo_shp);
+    const graph, dict_simfield_to_level, dict_simfield_to_source, df_similarity = build_all_graph_data(
+        geo_dataset,
+        df_adjmat,
+        Dict(:pl94 => dir_pl, :acs5 => dir_acs),
+        sim_fields
+    );
 
-dict_group_to_fields, dict_field_to_group = get_weights_groups(df_similarity, sim_fields, [geo_dataset.key_geo])
+    dict_group_to_fields, dict_field_to_group = get_weights_groups(df_similarity, sim_fields, [geo_dataset.key_geo])
 
-const weights_base = get_weights(
-    graph,
-    df_similarity,
-    similarity_function,
-    sim_fields,
-    [geo_dataset.key_geo]
-);
-
-
-
-#
-#   TEMP: GET CALIBRATION COMPONENTS
-#
-
-field_key_target = Symbol(config.get(:key_calibration_targets))
-fp_targets = check_path(config.get(:fp_calibration_targets), false)
-
-const df_overlay, df_tessellation_areas = call_block_target_overlay_fractions(
-    geo_dataset,
-    dir_py,
-    dir_geo_shp,
-    joinpath(dir_out, "tmp.csv"),
-    fp_targets,
-    field_key_target;
-    read_existing_output = true
-);
-
-@info("building experimental design...")
-df_design = build_experimental_design(
-    sim_fields,
-    1000,
-    Dict{Symbol, Tuple}(
-        :beta => (0.005, 0.01, 0.015), # (0.005, 0.01, 0.02)
-        :gamma => (0.000001, 0.0001, 0.001) # (0.000001, 0.0005, 0.0001)
-    ),
-    [0.0, 0.5];#[0.0, 0.25, 0.5, 0.75]
-);
-
-# initialize the geo-crosswalk
-const df_geo_cw = geo_dataset.get_geo_crosswalk(dir_pl);
+    const weights_base = get_weights(
+        graph,
+        df_similarity,
+        similarity_function,
+        sim_fields,
+        [geo_dataset.key_geo]
+    );
 
 
 
-#
-#    TEMP: RUN DESIGN WITH ONLY METRICS
-#
+    #
+    #   TEMP: GET CALIBRATION COMPONENTS
+    #
 
-df_design_inputs = df_design
-@info("Running design with database at '$(fp_sql_calibration_database)'")
-dfi = iterate_design(
-    df_design_inputs,
-    df_similarity,
-    graph,
-    sim_fields,
-    similarity_function,
-    igraph_c_lib,
-    df_geo_cw,
-    geo_dataset,
-    df_overlay,
-    df_tessellation_areas,
-    :entry_ID,
-    Vector{Symbol}([sim_fields.field_pop_total]),
-    Dict{Symbol, Union{String, Nothing}}(:Metric => fp_sql_calibration_database),#, :VAT => fp_sql_calibration_database_2);
-    metrics_return = Symbol.(config.get(:calibration_metrics))
-);
+    field_key_target = Symbol(config.get(:key_calibration_targets))
+    fp_targets = check_path(config.get(:fp_calibration_targets), false)
 
-close(io)
+    const df_overlay, df_tessellation_areas = call_block_target_overlay_fractions(
+        geo_dataset,
+        dir_py,
+        dir_geo_shp,
+        joinpath(dir_out, "tmp.csv"),
+        fp_targets,
+        field_key_target;
+        read_existing_output = true
+    );
+
+    @info("building experimental design...")
+    df_design = build_experimental_design(
+        sim_fields,
+        1000,
+        Dict{Symbol, Tuple}(
+            :beta => (0.005, 0.01, 0.015), # (0.005, 0.01, 0.02)
+            :gamma => (0.000001, 0.0001, 0.001) # (0.000001, 0.0005, 0.0001)
+        ),
+        [0.0, 0.5];#[0.0, 0.25, 0.5, 0.75]
+    );
+
+    # initialize the geo-crosswalk
+    const df_geo_cw = geo_dataset.get_geo_crosswalk(dir_pl);
+
+
+
+    #
+    #    TEMP: RUN DESIGN WITH ONLY METRICS
+    #
+
+    df_design_inputs = df_design
+    @info("Running design with database at '$(fp_sql_calibration_database)'")
+    dfi = iterate_design(
+        df_design_inputs,
+        df_similarity,
+        graph,
+        sim_fields,
+        similarity_function,
+        igraph_c_lib,
+        df_geo_cw,
+        geo_dataset,
+        df_overlay,
+        df_tessellation_areas,
+        :entry_ID,
+        Vector{Symbol}([sim_fields.field_pop_total]),
+        Dict{Symbol, Union{String, Nothing}}(:Metric => fp_sql_calibration_database),#, :VAT => fp_sql_calibration_database_2);
+        metrics_return = Symbol.(config.get(:calibration_metrics))
+    );
+
+    close(io)
+
+end

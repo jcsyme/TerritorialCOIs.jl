@@ -4,6 +4,7 @@ ShapefileOperations contains operations for manipulating shapefiles that are sha
     - Requires SupportFunctions
 
 """
+#=
 module ShapefileOperations
 
 # load required modeules
@@ -22,7 +23,7 @@ export shapefile_point_to_tuple
 export shape_to_array
 export shape_to_tuple
 export tuples_to_path
-
+=#
 
 ##########################
 ###                    ###
@@ -231,4 +232,4 @@ function get_shp_centroids(
     return df_out
 end
 
-end
+#end

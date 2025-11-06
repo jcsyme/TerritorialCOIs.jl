@@ -1,5 +1,5 @@
-module iGraphCInterfacesParallel
-
+#module iGraphCInterfacesParallel
+#=
 using Distributed
 using SharedArrays
 
@@ -9,7 +9,7 @@ using SupportFunctions
 
 export check_ilm_worker
 export setup_ilm_pool
-
+=#
 
 ##########################
 #    DEFINE FUNCTIONS    #
@@ -122,4 +122,4 @@ end
 
 
 
-end
+#end

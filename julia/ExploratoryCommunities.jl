@@ -28,8 +28,9 @@ ExploratoryCommunities allows users to conduct analytises in support of COI iden
 
 
 """
-module ExploratoryCommunities
+#module ExploratoryCommunities
 
+#=
 # load required modules
 using CensusGeoFunctions
 using DataFrames
@@ -64,7 +65,7 @@ export get_valid_metrics
 export iterate_design
 
 export dict_tmp_mats
-
+=#
 
 ##########################
 ###                    ###
@@ -450,7 +451,7 @@ Build a table that assigns a vertex to a community or district
 
 ```
 build_vertex_assignment_table(
-    graph::Graph,
+    graph::SFGraph,
     vec_membership::Vector{Int64},
     geodata::CensusStateGeoDataset,
     district_id_prepend::Symbol;
@@ -476,7 +477,7 @@ build_vertex_assignment_table(
 
 """
 function build_vertex_assignment_table(
-    graph::Graph,
+    graph::SFGraph,
     vec_membership::Vector{Int64},
     geodata::CensusStateGeoDataset,
     df_geo_cw::DataFrame,
@@ -1655,7 +1656,7 @@ Iterate over rows of an input data frame `df_design_inputs` to calcuate a graph
 iterate_design(
     df_design_inputs::DataFrame,
     df_similarity::DataFrame,
-    graph::Graph,
+    graph::SFGraph,
     similarity_fields::SimilarityFields,
     similarity_function::SimilarityFunction,
     igraph_c_lib::iGraphCLib,
@@ -1778,7 +1779,7 @@ iterate_design(
 function iterate_design(
     df_design_inputs::DataFrame,
     df_similarity::DataFrame,
-    graph::Graph,
+    graph::SFGraph,
     similarity_fields::SimilarityFields,
     similarity_function::SimilarityFunction,
     igraph_c_lib::iGraphCLib,
@@ -2064,4 +2065,4 @@ function write_iterative_output!(
 end
 
 # end the module
-end
+#end

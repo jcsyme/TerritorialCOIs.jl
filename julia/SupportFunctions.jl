@@ -1,3 +1,4 @@
+#=
 module SupportFunctions
 
 # load required modules
@@ -59,7 +60,7 @@ export try_parse_float
 export tuple_mean
 export write_csv_iterative!
 export zip_cols
-
+=#
 
 
 ##########################
@@ -2017,7 +2018,7 @@ Create a Graph structure G(V, E) for use in other calculations
 # Information
 
 """
-struct Graph
+struct SFGraph
     vertices::DataFrame
     edges::DataFrame
     dims::Tuple
@@ -2030,7 +2031,7 @@ struct Graph
     get_edge_weights::Function
     validate_edge_weights::Function
 
-    function Graph(
+    function SFGraph(
         vertices::DataFrame,
         edges::DataFrame;
         field_edge_id::Symbol = :edge_id,
@@ -2039,7 +2040,6 @@ struct Graph
         field_vertex_id::Symbol = :vertex_id,
         field_vertex_j::Symbol = :vertex_j,
         field_vertex_name::Symbol = :vertex_name
-
     )
         # check specification
         check_fields!(edges, [field_edge_id, field_vertex_i, field_vertex_j, field_edge_weight])
@@ -2092,4 +2092,4 @@ struct Graph
 end
 
 
-end
+# end

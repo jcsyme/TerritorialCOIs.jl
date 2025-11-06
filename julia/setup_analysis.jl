@@ -6,15 +6,17 @@
 # load required modules
 
 # local modules
-using CensusGeoFunctions
-using COIDataStructures
-using SupportFunctions
-using iGraphCInterfaces
+# using CensusGeoFunctions
+# using COIDataStructures
+# using SupportFunctions
+# using iGraphCInterfaces
 
 
 ## high level directory structure
 dir_proj = dirname(dirname(@__FILE__))
-dir_data = check_path(joinpath(dirname(dir_proj), "data"), false)
+print("TEMP! need to build a config file for these paths.")
+
+dir_data = check_path("/Users/usuario/Documents/Dissertation/computing/data", false)#check_path(joinpath(dirname(dir_proj), "data"), false)
 dir_bin = joinpath(dir_proj, "bin")
 dir_jl = joinpath(dir_proj, "julia")
 dir_out = check_path(joinpath(dir_proj, "out"), true)
@@ -52,18 +54,25 @@ geo_dataset = CensusStateGeoDataset(
     attribute_geo_level
 )
 
-##  setup the igraph c library
+
+##  setup the igraph c library--start with paths
+path_igraph_library = IGraphs.LibIGraph.libigraph
+path_igraph_lib = dirname(path_igraph_library)
+path_igraph_headers = joinpath(dirname(path_igraph_lib), "include", "igraph")
+
+# build the lib
 igraph_c_lib = iGraphCLib(
     dir_bin,
-    config.get(:dir_igraph_headers),
-    config.get(:dir_igraph_libraries)
+    path_igraph_headers,
+    path_igraph_lib,
 )
-
+@warn("Note! gcc architecture flag is set to arm64 in generate_c_lib!--this needs to come from the system.")
 
 ##  set some geospatial data directories and file paths, which depend on the config
 dir_geo = check_path(joinpath(dir_data, "geo_$(geo_dataset.census_year)"), true)
 dir_geo_shp = check_path(joinpath(dir_geo, "shp"), true)
 dir_geo_adjmats = check_path(joinpath(dir_geo, "sparse_adjacency_matrices"), true)
+
 # file paths
 fp_csv_adjmat_out = joinpath(dir_geo_adjmats, geo_dataset.filename_adjmat)
 fp_csv_similarity_fields = joinpath(dir_ref, "similarity_fields.csv")
@@ -80,13 +89,16 @@ fp_csv_similarity_fields = joinpath(dir_ref, "similarity_fields.csv")
 ##  set some ACS directories/filepaths
 dir_acs = check_path(joinpath(dir_data, "ACS_$(geo_dataset.census_year)"), false)
 dir_ref_acs = check_path(joinpath(dir_ref, "ACS_$(geo_dataset.census_year)"), false)
+
 # pl94 data
 dir_pl = check_path(joinpath(dir_data, "Census_$(geo_dataset.census_year)", "pl94"), false)
 dir_pls_out = check_path(joinpath(dirname(dir_pl), "pl_csvs"), true)
 dir_pls_out_completed = check_path(joinpath(dir_pls_out, "completed"), true)
+
 # file paths
 fp_csv_extraction_fields_acs = joinpath(dir_ref, "extraction_fields-acs_$(geo_dataset.census_year).csv")
 fp_csv_extraction_fields_file_reduce = joinpath(dir_ref, "extraction_fields_2020_pl94_file_reduce.csv")
+
 # load additional attributes
 attribute_similarity_fields_group_id = AttributeTable(joinpath(dir_ref, "attribute_similarity_fields_group_id.csv"), :similarity_fields_group_id, Array{Symbol, 1}())
 

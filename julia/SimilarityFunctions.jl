@@ -1,3 +1,4 @@
+#=
 module SimilarityFunctions
 
 # load required modules
@@ -18,7 +19,7 @@ export similarity_normalized_angle
 export similarity_trivial
 export SimilarityFunction
 export validate_similarity_components!
-
+=#
 
 ##########################
 ###                    ###
@@ -369,7 +370,7 @@ get_weights(
 
 ```
 get_weights(
-    graph::Graph,
+    graph::SFGraph,
     df_data_by_vertex::DataFrame,
     similarity_function::SimilarityFunction,
     similarity_fields::SimilarityFields,
@@ -521,7 +522,7 @@ end
 
 # dispatch using a graph object
 function get_weights(
-    graph::Graph,
+    graph::SFGraph,
     df_data_by_vertex::DataFrame,
     similarity_function::SimilarityFunction,
     similarity_fields::SimilarityFields,
@@ -548,4 +549,4 @@ function get_weights(
 
 end
 
-end
+# end
