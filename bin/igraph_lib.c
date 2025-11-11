@@ -11,7 +11,16 @@
 int main(void) {}
 
 // requires igraph 9.6+
-igraph_real_t call_igraph_community_leiden(igraph_integer_t *vec_adjacency, igraph_real_t *vec_weights, igraph_real_t resolution_parameter, igraph_real_t beta, igraph_integer_t *membership_out, igraph_integer_t n_vertices, size_t n_edges, igraph_integer_t n_iterations) {
+igraph_real_t call_igraph_community_leiden(
+    igraph_integer_t *vec_adjacency, 
+    igraph_real_t *vec_weights, 
+    igraph_real_t resolution_parameter, 
+    igraph_real_t beta, 
+    igraph_integer_t *membership_out, 
+    igraph_integer_t n_vertices, 
+    size_t n_edges, 
+    igraph_integer_t n_iterations
+) {
 
     igraph_integer_t n_clusters, i;
     igraph_real_t quality;
@@ -38,7 +47,19 @@ igraph_real_t call_igraph_community_leiden(igraph_integer_t *vec_adjacency, igra
 
     /*create the graph and cluster*/
     igraph_create(&graph, &adjacency, 0, IGRAPH_UNDIRECTED);
-    igraph_community_leiden(&graph, &weights, NULL, resolution_parameter, beta, 0, n_iterations, &membership, &n_clusters, &quality);
+    igraph_community_leiden(
+        &graph, 
+        &weights, 
+        NULL, 
+        NULL, 
+        resolution_parameter, 
+        beta, 
+        0, 
+        n_iterations, 
+        &membership, 
+        &n_clusters, 
+        &quality
+    );
 
     /*copy over to input membership array and clear pointers*/
     for (i = 0; i < n_vertices; i++) {

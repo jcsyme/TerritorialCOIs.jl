@@ -2000,6 +2000,116 @@ end
 
 
 
+"""# Summary
+
+Build the adjacency matrix ``Q \\in \\mathbb{R}^{m x m} (m = |V|)`` 
+    for a graph, where ``P_{ij} = 1`` means that vertex ``i`` and ``j`` share
+    an edge.
+
+
+# Constructs
+
+
+##  Function Arguments
+
+
+##  Keyword Arguments
+"""
+function build_matrix_adjacency(
+    df_edges::DataFrame,
+    n_v::Int64,
+    field_i::Symbol,
+    field_j::Symbol,
+)
+    # some shortcuts
+    #df_edges = graph.edges
+    #field_edge_id = graph.field_edge_id
+    #field_i = graph.field_vertex_i
+    #field_j = graph.field_vertex_j
+    #field_vertex = graph.field_vertex_name
+
+    # unwrap
+    df_stacked = unique(
+        vcat(
+            df_edges[:, [field_i, field_j]],
+            rename(
+                df_edges[:, [field_j, field_i]],
+                field_j => field_i,
+                field_i => field_j,
+            ),
+        )
+    )
+
+    mat = sparse(
+        df_stacked[:, field_i] .+ 1,
+        df_stacked[:, field_j] .+ 1,
+        ones(Float64, size(df_stacked)[1]),
+        n_v,
+        n_v,
+    )
+
+    return mat
+end
+
+
+
+"""# Summary
+
+Build the incidence matrix ``P \\in \\mathbb{R}^{m x n} (m = |V|, n = |E|)`` 
+    for a graph, where ``P_{ij} = 1`` means that edge ``j`` touches vertex ``i``. Note,
+    the graph MUST be undirected.
+
+
+# Constructs
+
+
+##  Function Arguments
+
+
+##  Keyword Arguments
+"""
+function build_matrix_indidence(
+    df_edges::DataFrame,
+    n_e::Int64,
+    n_v::Int64,
+    field_edge_id::Symbol,
+    field_i::Symbol,
+    field_j::Symbol,
+    field_vertex::Symbol,
+)
+    # some shortcuts
+    #df_edges = graph.edges
+    #field_edge_id = graph.field_edge_id
+    #field_i = graph.field_vertex_i
+    #field_j = graph.field_vertex_j
+    #field_vertex = graph.field_vertex_name
+
+    # unwrap
+    df_unwrapped = unique(
+        vcat(
+            rename(
+                df_edges[:, [field_i, field_edge_id]],
+                field_i => field_vertex,
+            ),
+            rename(
+                df_edges[:, [field_j, field_edge_id]],
+                field_j => field_vertex,
+            ),
+        )
+    )
+
+    mat = sparse(
+        df_unwrapped[:, field_vertex] .+ 1,
+        df_unwrapped[:, field_edge_id] .+ 1,
+        ones(Float64, size(df_unwrapped)[1]),
+        n_v,
+        n_e,
+    )
+
+    return mat
+end
+
+
 
 ########################
 ###                  ###
@@ -2028,6 +2138,8 @@ struct SFGraph
     field_vertex_id::Symbol
     field_vertex_j::Symbol
     field_vertex_name::Symbol
+    matrix_adjacency::SparseMatrixCSC
+    matrix_incidence::SparseMatrixCSC
     get_edge_weights::Function
     validate_edge_weights::Function
 
@@ -2039,7 +2151,7 @@ struct SFGraph
         field_vertex_i::Symbol = :vertex_i,
         field_vertex_id::Symbol = :vertex_id,
         field_vertex_j::Symbol = :vertex_j,
-        field_vertex_name::Symbol = :vertex_name
+        field_vertex_name::Symbol = :vertex_name,
     )
         # check specification
         check_fields!(edges, [field_edge_id, field_vertex_i, field_vertex_j, field_edge_weight])
@@ -2074,7 +2186,27 @@ struct SFGraph
         end
 
 
+        ##  BUILD SPARSE MATRICES
 
+        matrix_adjacency = build_matrix_adjacency(
+            edges,
+            dims[1],
+            field_vertex_i,
+            field_vertex_j,
+        )
+
+        matrix_incidence = build_matrix_indidence(
+            edges,
+            dims[2],
+            dims[1],
+            field_edge_id,
+            field_vertex_i,
+            field_vertex_j,
+            field_vertex_name,
+        )
+
+
+        # structure return
         return new(
             vertices,
             edges,
@@ -2085,6 +2217,8 @@ struct SFGraph
             field_vertex_id,
             field_vertex_j,
             field_vertex_name,
+            matrix_adjacency,
+            matrix_incidence,
             get_edge_weights,
             validate_edge_weights
         )

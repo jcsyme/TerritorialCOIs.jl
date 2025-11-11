@@ -869,6 +869,7 @@ function igraph_leiden_multi_parallel(
     ##  SYNCHRONOUS PARALLELIZATION USING DISTRIBUTED
 
     @sync @distributed for i in 1:n_repetitions
+
         array_shared[:, i] = igraph_leiden(
             graph,
             resolution_parameter,
