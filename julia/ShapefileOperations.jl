@@ -1,7 +1,11 @@
 """
 ShapefileOperations contains operations for manipulating shapefiles that are shared across the districting package.
 
+    - Requires GeometryOps
+    - Requires Shapefile
     - Requires SupportFunctions
+    
+
 
 """
 #=
@@ -217,17 +221,23 @@ function get_shp_centroids(
 )
     # get shapes + centroids
     shapes = Shapefile.shapes(table_shp)
-    point_tuples = shape_to_tuple.(shapes)
-    centroids = tuple_mean.(point_tuples)
+    #point_tuples = shape_to_tuple.(shapes)
+    #centroids = tuple_mean.(point_tuples)
 
     # build output dataframe
     vec = getproperty(table_shp, field_geo_key)
-    centroids = hcat(tuple_mean.(point_tuples)...)
+    centroids = hcat(collect.(centroid.(shapes))...)    # centroid() from GeometryOps
     df_out = DataFrame(
         field_geo_key => vec,
         :centroid_x => centroids[1, :],
         :centroid_y => centroids[2, :]
     )
+
+    # check for missing
+    total_missing = sum(missing .=== vec)
+    if total_missing == 0
+        df_out[!, field_geo_key] = convert.(String, df_out[!, field_geo_key])
+    end
 
     return df_out
 end

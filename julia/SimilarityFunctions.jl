@@ -417,8 +417,8 @@ function get_weights(
     df_data_by_vertex::DataFrame,
     similarity_function::SimilarityFunction,
     similarity_fields::SimilarityFields,
-    fields_key::Array{Symbol, 1},
-    dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}();
+    fields_key::Array{Symbol, 1};
+    dict_sim_groups_to_weights::Dict{Int64, Float64} = Dict{Int64, Float64}(),
     field_edge_key::Symbol = :edge_id,
     field_edge_vi::Symbol = :vertex_i,
     field_edge_vj::Symbol = :vertex_j,
@@ -438,13 +438,14 @@ function get_weights(
     )
     groups = sort(collect(keys(dict_group_to_fields)))
 
+    # vertify the dictionary
     dict_sim_groups_to_weights = (
         (length(dict_sim_groups_to_weights) == 0) 
         ? Dict(zip(groups, ones(length(groups)))) 
         : dict_sim_groups_to_weights
     )
     check_keys!(dict_sim_groups_to_weights, groups)
-
+    
     # get similarity fields and weights to be used in function
     fields_similarity = vcat([dict_group_to_fields[x] for x in groups]...)
     vec_similarity_weights = Vector{Float64}([dict_sim_groups_to_weights[x] for x in groups])
@@ -491,7 +492,7 @@ function get_weights(
         # get field indices
         fields_ext = get(dict_group_to_fields, group, nothing)
         weight_group = get(dict_weights, group, nothing)        
-        (isa(fields_ext, Nothing) | isa(weight_group, Nothing)) ? continue : nothing
+        (isa(fields_ext, Nothing) | isa(weight_group, Nothing)) && continue
 
         field_inds_i = get.((dict_field_inds_i, ), fields_ext, -1)
         field_inds_j = get.((dict_field_inds_j, ), fields_ext, -1)
@@ -538,8 +539,8 @@ function get_weights(
         df_data_by_vertex,
         similarity_function,
         similarity_fields,
-        fields_key,
-        dict_sim_groups_to_weights;
+        fields_key;
+        dict_sim_groups_to_weights,
         field_edge_key = graph.field_edge_id,
         field_edge_vi = graph.field_vertex_i,
         field_edge_vj = graph.field_vertex_j,
