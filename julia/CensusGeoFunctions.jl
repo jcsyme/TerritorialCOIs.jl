@@ -107,7 +107,7 @@ struct CensusStateGeoDataset
     filename_pl94_base::String
     filename_pl94_field_index::String
     filename_pl94_geo::String
-    filename_tigerline_base::String
+    filename_tigerline_baseget_tl_centroids::String
     get_acs5_headers::Function
     get_fips_component::Function
     get_geo_crosswalk::Function
@@ -1170,7 +1170,7 @@ struct CensusStateGeoDataset
         ##  read the shapefile associated with the
         function read_tl_shapefile(
             dir_shp::String;
-            rename_to_geodata_key::Bool = true
+            return_path_only::Bool = false,
         )
             # check the shape path
             dir_shp = check_path(dir_shp, false)
@@ -1179,6 +1179,8 @@ struct CensusStateGeoDataset
             dir_shape_level = get_state_data!(:tiger_line, dir_shp)
             fp_shp = joinpath(dir_shape_level, "$(filename_tigerline_base).shp")
             fp_shp = check_path(fp_shp, false)
+
+            return_path_only && (return fp_shp)
 
             # read the table, then calculate centroids
             table_shp = Shapefile.Table(fp_shp)

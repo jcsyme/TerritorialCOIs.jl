@@ -1023,6 +1023,204 @@ end
 
 
 """
+# Information
+
+
+##  Summary
+
+Get overlay metrics for districts splitting communities
+
+
+##  Constructs
+
+```
+get_comm_district_overlay_metrics(
+    df_vat_comm::DataFrame,
+    df_vat_district::DataFrame,
+    df_vertex_measures::DataFrame,
+    graph::SFGraph,
+    geo_dataset::CensusStateGeoDataset,
+    field_comm::Symbol,
+    field_district::Symbol;
+    measures::Union{Vector{Symbol}, Nothing} = nothing,
+    suffix_comms::Symbol = :COMM,
+    suffix_districts::Symbol = :DISTRICT,
+)
+```
+
+
+# Arguments and Returns
+
+##  Function Arguments
+
+`df_vat_comms` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), used to assign 
+    vertices to communities
+`df_vat_districts` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), used to assign 
+    vertices to districts
+`df_vertex_measures` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), mapping each
+    vertex to an associated measure value
+`graph` : SFGraph
+    SFGraph storing information on vertices
+`geo_dataset` : CensusStateGeoDataset
+    CensusStateGeoDataset storing fields and other information. Uses key for merging.
+`field_comm`: Symbol
+    Field in `df_vat_comms` storing the community assignment to evaluate
+`field_district`: Symbol
+    Field in `df_vat_districts` storing the district assignment to evaluate
+
+
+##  Keyword Arguments
+
+`measures` : Union{Vector{Symbol}, Nothing}
+    Measures to calcuate ESI and UOM for
+`suffix_comms` : Symbol
+    Suffix for output fields associated with communities
+`suffix_districts` : Symbol
+    Suffix for output fields associated with districts
+"""
+function get_comm_district_overlay_metrics(
+    df_vat_comm::DataFrame,
+    df_vat_district::DataFrame,
+    df_vertex_measures::DataFrame,
+    graph::SFGraph,
+    geo_dataset::CensusStateGeoDataset,
+    field_comm::Symbol,
+    field_district::Symbol;
+    measures::Union{Vector{Symbol}, Nothing} = nothing,
+    suffix_comms::Symbol = :COMM,
+    suffix_districts::Symbol = :DISTRICT,
+)
+
+    ##  INITIALIZATION
+
+    # get measures to calcualte for
+    measures = get_measures(
+        df_vertex_measures,
+        geo_dataset,
+        measures,
+    )
+
+    # initialize some key components
+    df_ov = nothing
+    dict_fields_ft = Dict()                     # dictionary of frac_tessellation fields
+    dict_fields_overlay = Dict()                # dictionary of overlay measure fields
+    df_attribute_comms = nothing                # data frame of community attributes
+    df_attribute_districts = nothing            # data frame of district attributes
+    
+
+    ##  ITERATE OVER MEASURES
+
+    for measure in measures
+
+        # set fields
+        field_ft = Symbol("$(measure)_FRAC_TESSELLATION")
+        field_overlay = Symbol("$(measure)_OVERLAY")
+        dict_fields_ft[measure] = field_ft
+        dict_fields_overlay[measure] = field_overlay
+        
+        # 
+        df_ov_cur, df_comms_cur, df_dists_cur = get_overlay_measure_data_from_vat(
+            df_vat_comm,
+            df_vat_district, 
+            df_vertex_measures,
+            graph,
+            geo_dataset,
+            field_comm,
+            field_district,
+            measure, 
+            field_ft,
+            field_overlay;
+            suffix_comms = suffix_comms,
+            suffix_districts = suffix_districts,
+        )
+
+        # update 
+        df_ov = isa(df_ov, Nothing) ? df_ov_cur : leftjoin(
+            df_ov,
+            df_ov_cur;
+            on = [field_comm, field_district],
+        )
+
+        # update community attributes
+        df_attribute_comms = isa(df_attribute_comms, Nothing) ? df_comms_cur : leftjoin(
+            df_attribute_comms,
+            df_comms_cur;
+            on = [field_comm],
+        )
+
+        # update district attributes 
+        df_attribute_districts = isa(df_attribute_districts, Nothing) ? df_dists_cur : leftjoin(
+            df_attribute_districts,
+            df_dists_cur;
+            on = [field_district]
+        )
+    
+    end
+
+
+    ##  CALCULATE METRICS
+
+    # order the fields
+    fields_overlay = [dict_fields_overlay[x] for x in measures]
+    fields_comms = [Symbol("$(x)_$(suffix_comms)") for x in measures]
+
+    """
+    df_ov_pop, df_pops_comms, df_pops_dists = get_overlay_measure_data_from_vat(
+        df_vat_comm,
+        df_baf, 
+        df_tessellation_pops,
+        graph,
+        geo_dataset,
+        :x1,
+        :District,
+        field_pop_total, 
+        Symbol("$(field_pop_total)_FRAC_TESSELLATION"),
+        Symbol("$(field_pop_total)_OVERLAY"),
+    )
+    """
+
+    # get ESI and UOM
+    df_esi = calculate_metric_esi(
+        df_ov,
+        fields_overlay,
+        fields_comms,
+        :dummy,
+        field_comm,
+    )
+    
+    df_uom = calculate_metric_uom(
+        df_ov,
+        fields_overlay,
+        fields_comms,
+        :dummy,
+        field_comm,
+    )
+
+
+    ##  BUILD METRICS
+    
+    df_metrics = innerjoin(
+        df_esi,
+        df_uom;
+        on = [field_comm],
+    );
+    
+    leftjoin!(
+        df_metrics,
+        df_attribute_comms,
+        on = [field_comm],
+    )
+    
+
+    return df_metrics
+end
+
+
+
+"""
 Retrieve subset of a design from an existing metric generation database for 
     design key values that are unfinished.
 
@@ -1314,6 +1512,24 @@ end
 
 
 
+"""Return measures
+"""
+function get_measures(
+    df_vertex_measures::DataFrame,
+    geo_dataset::CensusStateGeoDataset,
+    measures::Union{Vector{Symbol}, Nothing},
+)
+    measures = (
+        isa(measures, Nothing)
+        ? [Symbol(x) for x in names(df_vertex_measures) if Symbol(x) != geo_dataset.key_geo_by_year]
+        : measures
+    )
+
+    return measures
+end
+
+
+
 """
 Support function for iterate_design(). Checks the specification of
     dict_return_type
@@ -1380,6 +1596,200 @@ function get_metric_path_from_dict(
     end
 
     return (return_type, fp_write)
+end
+
+
+
+"""
+# Information
+
+
+##  Summary
+
+Using vertex assignment assignment tables for communities and districts, create an 
+    overlay table for use in calculating metrics. Each row is a unique combination of 
+    district and community.
+
+##  Constructs
+
+```
+get_overlay_measure_data_from_vat(
+    df_vat_comms::DataFrame,
+    df_vat_districts::DataFrame,
+    df_vertex_measures::DataFrame,
+    graph::SFGraph,
+    geo_dataset::CensusStateGeoDataset,
+    field_comm::Symbol,
+    field_district::Symbol,
+    field_measure::Symbol,
+    field_measure_frac_tessellation::Symbol,
+    field_measure_overlay::Symbol;
+    suffix_comms::Symbol = :COMM,
+    suffix_districts::Symbol = :DISTRICT,
+)
+```
+
+
+# Arguments and Returns
+
+##  Function Arguments
+
+`df_vat_comms` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), used to assign 
+    vertices to communities
+`df_vat_districts` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), used to assign 
+    vertices to districts
+`df_vertex_measures` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), mapping each
+    vertex to an associated measure value
+`graph` : SFGraph
+    SFGraph storing information on vertices
+`geo_dataset` : CensusStateGeoDataset
+    CensusStateGeoDataset storing fields and other information. Uses key for merging.
+`field_comm`: Symbol
+    Field in `df_vat_comms` storing the community assignment to evaluate
+`field_district`: Symbol
+    Field in `df_vat_districts` storing the district assignment to evaluate
+`field_measure` : Symbol
+    Field in `df_vertex_measures` storing the measure to use for overlays
+`field_measure_frac_tessellation` : Symbol
+    *Output* field to use for the fraction of the row's tessellation element (comms) 
+    accounted for by the overlay element
+`field_measure_overlay` : Symbol
+    *Output* field to use for measures associated with overlay elements (i.e.)
+
+
+##  Keyword Arguments
+
+`suffix_comms` : Symbol
+    Suffix for output fields associated with communities
+`suffix_districts` : Symbol
+    Suffix for output fields associated with districts
+
+"""
+function get_overlay_measure_data_from_vat(
+    df_vat_comms::DataFrame,
+    df_vat_districts::DataFrame,
+    df_vertex_measures::DataFrame,
+    graph::SFGraph,
+    geo_dataset::CensusStateGeoDataset,
+    field_comm::Symbol,
+    field_district::Symbol,
+    field_measure::Symbol,
+    field_measure_frac_tessellation::Symbol,
+    field_measure_overlay::Symbol;
+    suffix_comms::Symbol = :COMM,
+    suffix_districts::Symbol = :DISTRICT,
+)
+    # build the overlay dataframes
+    df_overlay = leftjoin(
+        df_vertex_measures,
+        df_vat_districts;
+        on = geo_dataset.key_geo_by_year,
+    )
+
+    leftjoin!(
+        df_overlay,
+        df_vat_comms;
+        on = geo_dataset.key_geo_by_year,
+    )
+
+
+    ##  1. GET AREA OF EACH COMMUNITY AND DISTRICT
+
+    # areas of communities
+    df_measure_comm = combine(
+        groupby(
+            select(
+                df_overlay, 
+                [field_comm, field_measure]
+            ),
+            [field_comm],
+        ),
+        field_measure => sum;
+        renamecols = false,
+    )
+
+    
+    field_measure_comms_tmp = Symbol("$(field_measure)_$(suffix_comms)")
+    rename!(df_measure_comm, field_measure => field_measure_comms_tmp, )
+
+
+    # areas of communities
+    df_measure_dist = combine(
+        groupby(
+            select(
+                df_overlay, 
+                [field_district, field_measure]
+            ),
+            [field_district],
+        ),
+        field_measure => sum;
+        renamecols = false,
+    )
+
+    field_measure_dist_tmp = Symbol("$(field_measure)_$(suffix_districts)")
+    rename!(df_measure_dist, field_measure => field_measure_dist_tmp, )
+    
+
+    
+    ##  2. GET AREA OF EACH COMMUNITY/DISTRICT COMBO
+
+    # area of each overlay
+    df_area_cd = combine(
+        groupby(
+            select(
+                df_overlay, 
+                [field_district, field_comm, field_measure]
+            ),
+            [field_comm, field_district],
+        ),
+        field_measure => sum;
+        renamecols = false,
+    )
+
+
+    ##  3. MERGE AND ADD FRAC TESSELLATION
+    
+    df_overlay_out = leftjoin(
+        df_area_cd,
+        df_measure_comm;
+        on = field_comm,
+    )
+
+    df_overlay_out[!, field_measure_frac_tessellation] = df_overlay_out[!, field_measure] ./ df_overlay_out[!, field_measure_comms_tmp]
+
+    #select!(df_overlay_out, Not([field_measure_comms_tmp]), )
+    rename!(
+        df_overlay_out, 
+        field_measure => field_measure_overlay, 
+    )
+
+    # merge out
+    leftjoin!(
+        df_overlay_out,
+        df_measure_dist;
+        on = field_district,
+    )
+
+    """
+    ##  RETURN THE OVERLAY AND TESSELLATION AREAS
+
+    rename!(
+        df_measure_comm,
+        field_measure_comms_tmp => field_measure,
+    )
+    """
+
+    
+    out = (
+        df_overlay_out,
+        df_measure_comm,
+        df_measure_dist,
+    )
+
+    return out
 end
 
 
@@ -1454,6 +1864,7 @@ function get_target_overlay_metrics(
     field_area_overlay, projection_name = get_match_field_from_df_columns(df_target_tile_overlays, regex_area_overlay)
     field_area_base = Symbol("AREA_$(projection_name)")
     field_area_overlay = Symbol(field_area_overlay)
+
     # include population/areas?
     include_area_q = isa(df_tessellation_areas, DataFrame)
     include_pop_q = isa(df_population, DataFrame)
@@ -2021,6 +2432,149 @@ function iterate_design(
     end
 
     return dict_out
+end
+
+
+
+"""
+# Information
+
+
+##  Summary
+
+Summarize EOM/UOM for community/district overlays
+
+##  Constructs
+
+```
+summarize_cd_overlays(
+    df_vat_comm::DataFrame,
+    df_vat_district::DataFrame,
+    df_vertex_measures::DataFrame,
+    graph::SFGraph,
+    geo_dataset::CensusStateGeoDataset,
+    field_comm::Symbol,
+    field_district::Symbol;
+    measures::Union{Vector{Symbol}, Nothing} = nothing,
+    suffix_comms::Symbol = :COMM,
+    suffix_districts::Symbol = :DISTRICT,
+)
+```
+
+
+# Arguments and Returns
+
+##  Function Arguments
+
+`df_vat_comms` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), used to assign 
+    vertices to communities
+`df_vat_districts` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), used to assign 
+    vertices to districts
+`df_vertex_measures` : DataFrame
+    DataFrame, long by vertex in the base tessellation (e.g., blocks), mapping each
+    vertex to an associated measure value
+`graph` : SFGraph
+    SFGraph storing information on vertices
+`geo_dataset` : CensusStateGeoDataset
+    CensusStateGeoDataset storing fields and other information. Uses key for merging.
+`field_comm`: Symbol
+    Field in `df_vat_comms` storing the community assignment to evaluate
+`field_district`: Symbol
+    Field in `df_vat_districts` storing the district assignment to evaluate
+
+
+##  Keyword Arguments
+
+`measures` : Union{Vector{Symbol}, Nothing}
+    Measures to calcuate ESI and UOM for
+`suffix_comms` : Symbol
+    Suffix for output fields associated with communities
+`suffix_districts` : Symbol
+    Suffix for output fields associated with districts
+"""
+function summarize_cd_overlays(
+    df_vat_comm::DataFrame,
+    df_vat_district::DataFrame,
+    df_vertex_measures::DataFrame,
+    graph::SFGraph,
+    geo_dataset::CensusStateGeoDataset,
+    field_comm::Symbol,
+    field_district::Symbol;
+    measures::Union{Vector{Symbol}, Nothing} = nothing,
+    suffix_comms::Symbol = :COMM,
+    suffix_districts::Symbol = :DISTRICT,
+)
+    
+    ##  GET MEASURES AND METRICS BASED ON THEM
+
+    measures = get_measures(
+        df_vertex_measures,
+        geo_dataset,
+        measures,
+    )
+    
+    df_metrics = get_comm_district_overlay_metrics(
+        df_vat_comm,
+        df_vat_district,
+        df_vertex_measures,
+        graph,
+        geo_dataset,
+        field_comm,
+        field_district;
+        measures = measures,
+        suffix_comms = suffix_comms,
+        suffix_districts = suffix_districts,
+    );
+
+
+    # 
+    dict_out = Dict()
+    
+    for metric in [:ESI, :UOM]
+        for measure in measures
+            field_weight = Symbol("$(measure)_$(suffix_comms)")
+            field = Symbol("$(metric)_$(field_weight)")
+    
+            value = summarize_district_over_comms_mean(
+                df_metrics,
+                field,
+                field_weight = field_weight,
+            )
+    
+            dict_out[field] = value
+        end
+    end
+
+    return dict_out
+end
+
+
+
+function summarize_district_over_comms_mean(
+    df_metrics::DataFrame,
+    field::Symbol;
+    field_weight::Union{Symbol, Nothing} = nothing,
+)
+
+    # filter out NAs
+    df_filt = filter(
+        x -> (x[field] !== NaN),
+        df_metrics,
+    )
+
+    # get weights
+    n = size(df_filt)[1]
+    weights = isa(field_weight, Symbol) ? df_filt[:, field_weight] : ones(n)
+    weights = Float64.(weights)
+    weights ./= sum(weights)
+
+    # calculate weighted mean
+    out = df_filt[:, field]' * weights
+    
+    return out
+
 end
 
 

@@ -95,7 +95,7 @@ GEOMETRY OF GRAPH PARTITIONS VIA OPTIMAL TRANSPORT
             inds_i = dict_ind_map_a[i - 1]        
             Z[inds_i, jz_1] .= vec_weights_a[inds_i]
     
-            rngs = use_ij_union ? union(inds_i, inds_j) : R0[i, j]:R1[i, j]
+            rngs = use_ij_union ? Base.union(inds_i, inds_j) : R0[i, j]:R1[i, j]
             # get ranges to sum
             #r0 = R0[i, j]
             #r1 = R1[i, j] # r0:r1,

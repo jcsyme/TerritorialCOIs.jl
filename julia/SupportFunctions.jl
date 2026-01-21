@@ -1490,7 +1490,7 @@ function read_file_to_df_and_write(
                 all_fields = dict_splits[k][:fields]
             else
                 intsct = intersect(all_fields, dict_splits[k][:fields])
-                all_fields = (length(intsct) == 0) ? union(all_fields, dict_splits[k][:fields]) : nothing
+                all_fields = (length(intsct) == 0) ? Base.union(all_fields, dict_splits[k][:fields]) : nothing
                 if isa(all_fields, Nothing)
                     mult_fields = print_valid_values(intsct)
                     error("Error in read_file_to_df_and_write: fields $(mult_fields) are specified in multiple splits")

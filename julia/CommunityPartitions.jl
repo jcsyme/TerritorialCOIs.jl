@@ -11,6 +11,7 @@ using IGraphs      # Pkg.add(url = "https://github.com/JuliaGraphs/IGraphs.jl.gi
 using LatinHypercubeSampling
 using Libdl
 using LinearAlgebra
+using Plots
 using SharedArrays
 using Shapefile
 using SparseArrays

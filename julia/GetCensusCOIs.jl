@@ -68,7 +68,7 @@ function prepare_sparse_adjmat(
 
     # create ids
     sparse_adjmat = unique(sparse_adjmat)
-    vertices = sort(collect(union(Set(sparse_adjmat[:, field_i]), Set(sparse_adjmat[:, field_j]))))
+    vertices = sort(collect(Base.union(Set(sparse_adjmat[:, field_i]), Set(sparse_adjmat[:, field_j]))))
     n_vertices = length(vertices)
     vertex_ids = Int64.(0:(n_vertices - 1))
 

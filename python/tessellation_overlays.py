@@ -15,6 +15,20 @@ from typing import Union
 
 
 
+##########################
+#    GLOBAL VARIABLES    #
+##########################
+
+# crs
+_CRS_MOLLWEIDE =  "ESRI:54009"
+_CRS_WGS_84 = "EPSG:4326"
+
+# fields
+_FIELD_AREA_MOLLWEIDE = "AREA_MOLLWEIDE"
+_FIELD_GEOMETRY = "geometry"
+
+
+
 ###################
 #    FUNCTIONS    #
 ###################
@@ -23,9 +37,9 @@ from typing import Union
 def add_area(
     gdf: gpd.GeoDataFrame,
     # Mollweide: https://epsg.io/54009
-    crs_area: str = "ESRI:54009",
-    field_area: str = "AREA_MOLLWEIDE",
-    field_geometry: str = "geometry"
+    crs_area: str = _CRS_MOLLWEIDE,
+    field_area: str = _FIELD_AREA_MOLLWEIDE,
+    field_geometry: str = _FIELD_GEOMETRY,
 ) -> gpd.GeoDataFrame:
     """
         Add an area of each geometry to the GeoDataFrame.
@@ -37,7 +51,7 @@ def add_area(
         Keyword Arguments
         -----------------
         - crs_area: equal area projection used to calculate polygon area. Default is Mollweide: https://epsg.io/54009
-        - field_area: field to add to the dataframe (default "AREA_MOLLWEIDE")
+        - field_area: field to add to the dataframe (default _FIELD_AREA_MOLLWEIDE)
         - field_geometry: field containing geometry
     """
 
@@ -127,10 +141,10 @@ def filter_tessellation_and_overlay(
     gdf_polygon_target: gpd.GeoDataFrame,
     field_area_tessellation: str,
     fields_id_polygon_target: list,
-    crs_area_calculation: str = "ESRI:54009",
-    crs_target: str = "EPSG:4326",
+    crs_area_calculation: str = _CRS_MOLLWEIDE,
+    crs_target: str = _CRS_WGS_84,
     field_area_overlay: str = "AREA_MOLLWEIDE_OVERLAY",
-    field_geometry: str = "geometry"
+    field_geometry: str = _FIELD_GEOMETRY
 ) -> gpd.GeoDataFrame:
 
     """
@@ -220,7 +234,7 @@ def get_tessellation_overlay(
     field_area_tessellation: str,
     fields_id_polygon_target: list,
     fields_id_tessellation: list,
-    field_geometry: str = "geometry",
+    field_geometry: str = _FIELD_GEOMETRY,
     field_max_x: str = "maxx",
     field_max_y: str = "maxy",
     field_min_x: str = "minx",
@@ -333,8 +347,8 @@ def parse_arguments() -> dict:
     parser.add_argument(
     	"--projection-area",
         type = str,
-        help = "Projection CRS to use for calculating areas in comparison. Default is Mollweide (ESRI:54009)",
-        default = "ESRI:54009"
+        help = f"Projection CRS to use for calculating areas in comparison. Default is Mollweide ({_CRS_MOLLWEIDE})",
+        default = _CRS_MOLLWEIDE,
     )
 
     parser.add_argument(
@@ -385,9 +399,9 @@ def parse_arguments() -> dict:
 def prep_gdf(
     gdf: gpd.GeoDataFrame,
     # Mollweide: https://epsg.io/54009
-    crs_area: str = "ESRI:54009",
-    field_area: str = "AREA_MOLLWEIDE",
-    field_geometry: str = "geometry"
+    crs_area: str = _CRS_MOLLWEIDE,
+    field_area: str = _FIELD_AREA_MOLLWEIDE,
+    field_geometry: str = _FIELD_GEOMETRY
 ) -> gpd.GeoDataFrame:
 
     """
@@ -400,7 +414,7 @@ def prep_gdf(
         Keyword Arguments
         -----------------
         - crs_area: equal area projection used to calculate polygon area. Default is Mollweide: https://epsg.io/54009
-        - field_area: field to add to the dataframe (default "AREA_MOLLWEIDE")
+        - field_area: field to add to the dataframe (default _FIELD_AREA_MOLLWEIDE)
         - field_geometry: field containing geometry
     """
 
@@ -440,7 +454,7 @@ class area_projection:
 
     def get_proj_info(self,
         projection_string: str,
-        default: str = "ESRI:54009"
+        default: str = _CRS_MOLLWEIDE,
     ):
         # "ESRI:54009" = MOLLWEIDE
         # "ESRI:54052" = GOODE_HOMOLOSINE_LAND
@@ -518,7 +532,7 @@ def main(
     # setup some initialization
     field_id_targets = args.get("field_key_targets")
     field_id_tessellation = args.get("field_key_tessellation")
-    field_geometry = "geometry"
+    field_geometry = _FIELD_GEOMETRY
     save_polygons = bool(args.get("save_polygons"))
     # get projection_related fields
     proj = area_projection(args.get("projection_area"))

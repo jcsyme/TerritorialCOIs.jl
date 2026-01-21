@@ -27,7 +27,7 @@ export s_temp
 ##  take a sparse adjacency data frame and convert it to a dictionary with keys for each vertice and values returning the set of all vertices it is adjacent to
 function adjmat_to_adjdict(df_adj::DataFrame, field_i::Symbol, field_j::Symbol)
 
-    all_verts = collect(union(Set(df_adj[:, field_i]), Set(df_adj[:, field_j])))
+    all_verts = collect(Base.union(Set(df_adj[:, field_i]), Set(df_adj[:, field_j])))
     df_adjself = DataFrame(field_i => all_verts, field_j => all_verts)
 
     # create set of adjacency that is complete in each column (so that i<->j and j<->i are present)
@@ -55,7 +55,7 @@ function adjmat_to_partial_adjdict_with_subunits(df_adj::DataFrame, df_subunits:
     # this return type is used in the nested adjacency algorithm to significantly reduce time
     #
 
-    all_verts = collect(union(Set(df_adj[:, field_i]), Set(df_adj[:, field_j]), Set(df_subunits[:, field_subunit_parent])))
+    all_verts = collect(Base.union(Set(df_adj[:, field_i]), Set(df_adj[:, field_j]), Set(df_subunits[:, field_subunit_parent])))
     df_adjself = DataFrame(field_i => all_verts, field_j => all_verts)
 
     # create set of adjacency that is complete in each column (so that i<->j and j<->i are present)
@@ -222,7 +222,7 @@ function get_adjacency_nested(tuples_shapes::Array{Array{Tuple{Float64,Float64},
         error("Invalid dict_parent_unit_to_indices: missing keys. Check to ensure that every value in parent_units_indexed has a key in dict_parent_unit_to_indices.")
     end
     # check values to ensure that every index is associated with some key
-    avail_vals = union(collect(values(dict_parent_unit_to_indices))...)
+    avail_vals = Base.union(collect(values(dict_parent_unit_to_indices))...)
     if !issubset(Set(Int64.(1:length(tuples_shapes))), avail_vals)
         error("Invalid dict_parent_unit_to_indices: missing values. Ensure that every index in tuple_shapes is associated with a key in dict_parent_unit_to_indices.")
     end
