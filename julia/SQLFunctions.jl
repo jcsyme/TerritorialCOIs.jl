@@ -37,14 +37,16 @@ Create a table in a database if it does not exist or append to an existing table
 sql_create_or_append_table_from_df!(
     db::SQLite.DB,
     df_in::DataFrame,
-    table_name::String
+    table_name::String;
+    kwargs...
 )
 ```
 
 ```
 sql_create_or_append_table_from_df!(
     db::SQLite.DB,
-    dict_tables::Dict,
+    dict_tables::Dict;
+    kwargs...
 ) 
 ```
 
@@ -58,13 +60,19 @@ sql_create_or_append_table_from_df!(
 function sql_create_or_append_table_from_df!(
     db::SQLite.DB,
     df_in::DataFrame,
-    table_name::String
+    table_name::String;
+    create_only::Bool = false,
 )
     # check tables and create if necessary
     if !(table_name in sql_list_tables(db))
         schema = sql_table_schema_from_df(df_in)
         SQLite.createtable!(db, table_name, schema)
     end
+
+    create_only && return 0
+
+    
+    ##  OTHERWISE, TRY TO APPEND
 
     try
         SQLite.load!(df_in, db, table_name)
@@ -78,31 +86,21 @@ end
 # dictionary implementation
 function sql_create_or_append_table_from_df!(
     db::SQLite.DB,
-    dict_tables::Dict,
+    dict_tables::Dict;
+    kwargs...
 )   
+    # iterate over tables
     for key in keys(dict_tables)
 
         df_out = get(dict_tables, key, nothing)
-        !isa(df_out, DataFrame) ? continue : nothing
+        !isa(df_out, DataFrame) && continue
+        
         table = String(key)
-
-        sql_create_or_append_table_from_df!(db, df_out, table)
-    end
-    # check tables and create if necessary
-    if !(table_name in sql_list_tables(db))
-        schema = sql_table_schema_from_df(df_in)
-        SQLite.createtable!(db, table_name, schema)
-    end
-
-    try
-        SQLite.load!(df_in, db, table_name)
-    catch e
-        @error("Error in create_or_append_sqlite_table_from_df!(): $(e)")
+        sql_create_or_append_table_from_df!(db, df_out, table; kwargs...)
     end
 
     return 0
 end
-
 
 
 
@@ -116,26 +114,38 @@ sql_get_table(
     db::SQLite.DB,
     table_name::String;
     fields_query::Union{Vector{Symbol}, Nothing} = nothing,
+    query_append::Union{String, Nothing} = nothing,
     query_where::Union{String, Nothing} = nothing
 )::DataFrame
 ```
 
 # Function Arguments
 
-- `db`: database to read from (`SQLite.DB` object)
-- `table_name`: Name of table to read
+- `db` : database to read from (`SQLite.DB` object)
+- `table_name` : Name of table to read
+
+# Keyword Arguments
+- `query_append` : optional query to append. inserted immediately after 
+    `select \$(fields_select) from \$(table_name)`; must include leading space.
+    NOTE: Overrides query_where if specified
 """
 function sql_get_table(
     db::SQLite.DB,
     table_name::String;
     fields_query::Union{Vector{Symbol}, Nothing} = nothing,
-    query_where::Union{String, Nothing} = nothing
+    query_append::Union{String, Nothing} = nothing,
+    query_where::Union{String, Nothing} = nothing,
 )::DataFrame
     
-    query_append = isa(query_where, Nothing) ? "" : " where $(query_where)"
-    fields_select = isa(fields_query, Nothing) ? "*" : join(fields_query, ", ")
+    # get fields to select
+    fields_select = isa(fields_query, Nothing) ? "*" : join(["`$(x)`" for x in fields_query], ", ")
+
+    # default behavior for no explicit query specified
+    if isa(query_append, Nothing)
+        query_append = isa(query_where, Nothing) ? "" : " where $(query_where)"
+    end
     
-    data = SQLite.DBInterface.execute(db, "select * from $(table_name)$(query_append);") |> DataFrame;
+    data = SQLite.DBInterface.execute(db, "select $(fields_select) from $(table_name)$(query_append);") |> DataFrame;
     
     return data
 end

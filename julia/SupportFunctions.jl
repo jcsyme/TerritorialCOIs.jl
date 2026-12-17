@@ -1376,7 +1376,7 @@ function read_csv(
     lim::Int64=-1,
     names_vec::Array{Symbol, 1} = Array{Symbol, 1}(),
     delimiter::String = ",";
-    dtypes::Union{Dict{Symbol, DataType}, Nothing} = nothing
+    dtypes::Union{Dict{Symbol, DataType}, Nothing} = nothing,
 )
 
     if lim == -1

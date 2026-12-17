@@ -151,7 +151,7 @@ end
 """
 function get_graph_plot_bounds(
     vec_centroid_tups::Vector{Tuple{Float64, Float64}},
-    shapes_plot::Vector{Vector{Point{2, Float32}}};
+    shapes_plot::Vector;#{Vector{Point{2, Float32}}};
     marginal_expansion_factor_x::Float64 = 0.05,
     marginal_expansion_factor_y::Float64 = 0.05
 )

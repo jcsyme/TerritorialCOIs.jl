@@ -64,7 +64,7 @@ export get_incomplete_design
 export get_valid_metrics
 export iterate_design
 
-export dict_tmp_mats
+export DICT_TMP_MATS
 =#
 
 ##########################
@@ -75,15 +75,28 @@ export dict_tmp_mats
 
 ##  SHARE INTERNAL VARIABLES
 
+# chunk size 
+CHUNK_SIZE_VAT_DEFAULT = 100
+
 # database tables
-db_table_name_design = "DESIGN"
-db_table_name_metric = "METRIC"
+DB_TABLE_NAME_DESIGN = "DESIGN"
+DB_TABLE_NAME_METRIC = "METRIC"
+DB_TABLE_NAME_VAT = "VAT"
+
+# database table prefixes
+DB_TABLE_NAME_PREFIX_VAT_CHUNK = "VAT_CHUNK"
 
 # shared fields
-field_design_key = :primary_id
+FIELD_DESIGN_KEY = :primary_id
+FIELD_DISTRICT = :DISTRICT
+FIELD_MAP = :MAP
+
+# flags
+FLAG_CHUNK_NEW::Symbol = :chunk_new
+FLAG_CHUNK_NOT_ATTEMPTED::Symbol = :chunk_not_attempted
 
 #TEMP
-dict_tmp_mats = Dict()
+DICT_TMP_MATS = Dict()
 
 
 
@@ -265,7 +278,7 @@ build_experimental_design(
         Dict{Int64, Tuple{Int64, Int64}}, 
         Nothing
     } = nothing,
-    field_design_key::Symbol = field_design_key,
+    FIELD_DESIGN_KEY::Symbol = FIELD_DESIGN_KEY,
     gen_lhs::Int64 = -1,
 )
 ```
@@ -305,7 +318,7 @@ build_experimental_design(
     sampling bounds.
     * If `Nothing`, defaults to (0.0, 1.0) for all sample groups.
     * Groups not defined in `dict_group_weights` default to (0.0, 1.0)
-- `field_design_key`: field to use as the primary key
+- `FIELD_DESIGN_KEY`: field to use as the primary key
 - `gen_lhs`: integer parameter passed to LHCoptim as `gen = gen_lhs`. If < 1,
     then generates using random LHS.
 - `include_basic`: include the basic (one-at-a-time) component?
@@ -323,7 +336,7 @@ function build_experimental_design(
         Dict{Int64, Tuple{Int64, Int64}}, 
         Nothing
     } = nothing,
-    field_design_key::Symbol = field_design_key,
+    FIELD_DESIGN_KEY::Symbol = FIELD_DESIGN_KEY,
     gen_lhs::Int64 = 10,
     include_basic::Bool = true,
     n_lhs_basic::Union{Int64, Nothing} = nothing,
@@ -435,8 +448,8 @@ function build_experimental_design(
     )
 
     # add the key and order output
-    df_design[!, field_design_key] = 0:(nrow(df_design) - 1)
-    fields_ord = [[String(field_design_key)]; fields_ord]
+    df_design[!, FIELD_DESIGN_KEY] = 0:(nrow(df_design) - 1)
+    fields_ord = [[String(FIELD_DESIGN_KEY)]; fields_ord]
     select!(df_design, Symbol.(fields_ord))
 
     return df_design
@@ -483,7 +496,8 @@ function build_vertex_assignment_table(
     df_geo_cw::DataFrame,
     district_id_prepend::Symbol;
     n_digits_display_district::Union{Int64, Nothing} = nothing,
-    field_district::Symbol = :DISTRICT
+    field_district::Symbol = FIELD_DISTRICT,
+    sort_by_key_geo::Bool = False,
 )
 
     n_digits_display_district = isa(n_digits_display_district, Nothing) ? Int64(ceil(log(10, maximum(vec_membership)))) : n_digits_display_district
@@ -491,16 +505,29 @@ function build_vertex_assignment_table(
     # build block-assignment file
     df_vat = copy(graph.vertices)
     df_vat[!, field_district] = "$(district_id_prepend)-".*clean_geo_id.(vec_membership, n_digits_display_district);
-    df_vat[!, graph.field_vertex_name] = clean_geo_id.(df_vat[!, graph.field_vertex_name], geodata.attribute_table_geo_level.field_maps["geo_level_to_fips_code_length"][geodata.geo_level])
+    df_vat[!, graph.field_vertex_name] = clean_geo_id.(
+        df_vat[!, graph.field_vertex_name], 
+        geodata.attribute_table_geo_level.field_maps["geo_level_to_fips_code_length"][geodata.geo_level]
+    )
+
 
     if geodata.geo_level != "block"
         field_extract = Symbol(uppercase("$(geodata.key_geo)_$(geodata.geo_level)"))
         rename!(df_vat, graph.field_vertex_name => field_extract);
-        df_vat = leftjoin(df_geo_cw[:, [geodata.key_geo, field_extract]], df_vat[:, [field_extract, :DISTRICT]], on = [field_extract])
+        
+        df_vat = leftjoin(
+            df_geo_cw[:, [geodata.key_geo, field_extract]], 
+            df_vat[:, [field_extract, :DISTRICT]], 
+            on = [field_extract],
+        )
         select!(df_vat, Not([field_extract]))
+        
+
     else
         rename!(df_vat, graph.field_vertex_name => Symbol(geodata.key_geo))
     end
+
+    sort_by_key_geo && sort!(df_vat, [geodata.key_geo])
     select!(df_vat, Not(:vertex_id))
 
     return df_vat
@@ -595,13 +622,13 @@ function calculate_metrics(
         )
 
         #TEMP
-        dict_tmp_mats["df_metric_inputs"] = df_metric_inputs
-        dict_tmp_mats["fields_area_overlaying_target"] = fields_area_overlaying_target
-        dict_tmp_mats["fields_area_target"] = fields_area_target
-        dict_tmp_mats["fields_area_tile"] = fields_area_tile
-        dict_tmp_mats["field_id_overlay"] = field_id_overlay
-        dict_tmp_mats["field_id_target"] = field_id_target
-        dict_tmp_mats["fields_metric_aotr"] = fields_metric_aotr
+        DICT_TMP_MATS["df_metric_inputs"] = df_metric_inputs
+        DICT_TMP_MATS["fields_area_overlaying_target"] = fields_area_overlaying_target
+        DICT_TMP_MATS["fields_area_target"] = fields_area_target
+        DICT_TMP_MATS["fields_area_tile"] = fields_area_tile
+        DICT_TMP_MATS["field_id_overlay"] = field_id_overlay
+        DICT_TMP_MATS["field_id_target"] = field_id_target
+        DICT_TMP_MATS["fields_metric_aotr"] = fields_metric_aotr
 
         df_metrics = isa(df_metrics, Nothing) ? df_esi : df_metrics
     end
@@ -955,8 +982,10 @@ function call_block_target_overlay_fractions(
     # output path
     dir_out = dirname(fp_out)
     ispath(dir_out) ? nothing : mkdir(dir_out)
+
     # set file path for areas (based on tessellation_overlays.py)
     fp_out_areas = replace(fp_out, ".csv" => "_tessellation_areas.csv")
+
     # datatype dictionary - ensure that geoid is set to a string
     field_geoid_output = isa(field_geoid_output, Nothing) ? geodata.key_geo_by_year : field_geoid_output
     dict_dtype = Dict{Symbol, DataType}(field_geoid_output => String)
@@ -964,19 +993,23 @@ function call_block_target_overlay_fractions(
     if read_existing_output & ispath(fp_out) & ispath(fp_out_areas)
         df_return = read_csv(fp_out, true; dtypes = dict_dtype)
         df_return_areas = read_csv(fp_out_areas, true; dtypes = dict_dtype)
+
         return df_return, df_return_areas
     end
 
     # target path
     fp_targets = check_path(fp_targets, false)
     valid_geodata_extensions = [".geojson", ".shp"]
+
     if fp_targets == ""
         @error("Error in get_block_target_overlay_fractions: Path to target feature geo data $(fp_targets) not found.")
         return nothing
+
     elseif !any(endswith.((fp_targets, ), valid_geodata_extensions))
         valid_vals = print_valid_values(valid_geodata_extensions)
         @error("Error in get_block_target_overlay_fractions: Invalid target geo data type found in target features file $(basename(fp_targets)). Valid values are $(valid_vals).")
         return nothing
+
     end
 
     # geodata and level specification
@@ -1018,6 +1051,39 @@ function call_block_target_overlay_fractions(
     end
 
     return df_return, df_return_areas
+end
+
+
+
+"""Get the chunk index associated with a VAT Chunk table. Returns nothing if no
+    valid index is found (integer)
+
+```
+get_chunk_from_vat_chunk_name(
+    chunk_name::String,
+)
+```
+
+```
+get_chunk_from_vat_chunk_name(
+    chunk_name::Symbol,
+)
+```
+
+Inverse of get_vat_chunk_name()
+"""
+function get_chunk_from_vat_chunk_name(
+    chunk_name::String,
+)
+    out = tryparse(Int64, split(chunk_name, "_")[end])
+    return out
+end
+
+function get_chunk_from_vat_chunk_name(
+    chunk_name::Symbol,
+)
+    out = get_chunk_from_vat_chunk_name(String(chunk_name))
+    return out
 end
 
 
@@ -1220,6 +1286,29 @@ end
 
 
 
+"""Get all design keys in a chunk.
+"""
+function get_design_keys_in_chunk(
+    db::SQLite.DB,
+    chunk::Int64,
+    keys_chunk::Vector,
+)
+    # retrieve
+    vec_avail_runs_in_chunk = sql_get_table(
+        db, 
+        get_vat_chunk_name(chunk);
+        query_append = " limit 0"
+    )
+    vec_avail_runs_in_chunk = [
+        x for x in names(vec_avail_runs_in_chunk) if !(x in string.(keys_chunk))
+    ]
+
+    return vec_avail_runs_in_chunk
+
+end
+
+
+
 """
 Retrieve subset of a design from an existing metric generation database for 
     design key values that are unfinished.
@@ -1229,9 +1318,9 @@ Retrieve subset of a design from an existing metric generation database for
 ```
 function get_incomplete_design(
     db::SQLite.DB,
-    field_design_key::Symbol = $(field_design_key),
-    table_name_design::String = $(db_table_name_design),
-    table_name_metric::String = $(db_table_name_metric)
+    field_design_key::Symbol = $(FIELD_DESIGN_KEY),
+    table_name_design::String = $(DB_TABLE_NAME_DESIGN),
+    table_name_metric::String = $(DB_TABLE_NAME_METRIC)
 )::DataFrame
 ```
 
@@ -1250,9 +1339,9 @@ function get_incomplete_design(
 """
 function get_incomplete_design(
     db::SQLite.DB,
-    field_design_key::Symbol = field_design_key,
-    table_name_design::String = db_table_name_design,
-    table_name_metric::String = db_table_name_metric
+    field_design_key::Symbol = FIELD_DESIGN_KEY,
+    table_name_design::String = DB_TABLE_NAME_DESIGN,
+    table_name_metric::String = DB_TABLE_NAME_METRIC
 )::DataFrame
 
     # check table names
@@ -2057,6 +2146,211 @@ end
 
 
 
+"""Get the name associated with a chunk index.
+
+```
+get_vat_chunk_name(
+    chunk::Int64,
+)
+```
+"""
+function get_vat_chunk_name(
+    chunk::Int64,
+)
+    out = "$(DB_TABLE_NAME_PREFIX_VAT_CHUNK)_$(chunk)"
+    return out
+end
+
+
+
+"""Get chunks available for iteration.
+
+Returns a Vector of chunks avail. If return_dictionary == true, returns a 
+    tuple of the form
+
+    (
+        chunks_avail,
+        dict_pid_to_chunk,
+    )
+"""
+function get_vat_chunk_indices(
+    db::SQLite.DB,
+    geodata::CensusStateGeoDataset;
+    return_dictionary::Bool = false,
+    kwargs...
+)
+    # run get_vat_chunks and sort on values
+    (
+        _,
+        dict_pid_to_chunk,
+        _,
+        _,
+    ) = get_vat_chunks(
+        db,
+        geodata;
+        load_chunk = false,
+        kwargs...
+    )
+    
+    # get available chunks and set output
+    chunks_avail = sort(unique(values(dict_pid_to_chunk)))
+    out = return_dictionary ? (chunks_avail, dict_pid_to_chunk, ) : chunks_avail
+
+    return out
+end
+
+
+
+"""Get all available VAT Chunks. Chunks are specificied by primary_id
+
+
+Returns a tuple of the following form:
+
+    (
+        df_chunk,           # Optional DataFrame storing the target chunk to write to.
+                            #     Returns flag_new if a new chunk is required. Otherwise,
+                            #     returns the target df_chunk to write to if load_chunk and
+                            #     flag_no_attempt otherwise.
+        dict_pid_to_chunk,
+
+        nm,                 # Name of CHUNK table to write to
+                            #
+        vec_pids_in_table,  # All primary ids in the current (returned chunk table)
+        
+    
+    )
+"""
+function get_vat_chunks(
+    db::SQLite.DB,
+    geodata::CensusStateGeoDataset;
+    chunk_size::Int64 = CHUNK_SIZE_VAT_DEFAULT,
+    fields_ignore_header::Union{Vector{String}, Vector{Symbol}, Nothing} = nothing,
+    flag_new_chunk::Symbol = FLAG_CHUNK_NEW,
+    flag_no_chunk_attempt::Symbol = FLAG_CHUNK_NOT_ATTEMPTED,
+    ind_base::Int64 = 1,
+    load_chunk::Bool = true,
+    max_ind::Int64 = 1000, 
+    query_keywords...
+)
+    # get the tables
+    tables = sql_list_tables(db)
+
+    # initialize
+    chunk_in_tables = false
+    ind = ind_base
+    keep_going = true
+    table_full = false
+
+
+    ##  GET CHUNK INDEX
+
+    # init primary_id to chunk map and fields that are not needed for index
+    dict_pid_to_chunk = Dict{String, Int64}()
+    fields_ignore_header = !isa(fields_ignore_header, Nothing) ? String.(fields_ignore_header) : [string(geodata.key_geo)]
+    nm = nothing
+    vec_pids_in_table = nothing
+    
+    while (ind <= max_ind) & keep_going
+        
+        nm = get_vat_chunk_name(ind)
+        chunk_in_tables = (nm in tables)
+        vec_pids_in_table = [] # reset
+        
+        keep_going &= chunk_in_tables
+        !keep_going && break
+
+        
+        ##  THINGS TO DO IF THE TABLE ALREADY EXISTS
+        
+        # get 1 row so that the header can be retrived
+        df_header = sql_get_table(
+            db,
+            nm;
+            query_append = " limit 1",
+        )
+        
+        # update primary_id to chunk map 
+        vec_pids_in_table = [x for x in names(df_header) if !(x in fields_ignore_header)]
+        merge!(
+            dict_pid_to_chunk, 
+            Dict{String, Int64}(
+                (x, ind) for x in names(df_header) if (x in vec_pids_in_table)
+            )
+        )
+
+        # 
+        table_full = (length(vec_pids_in_table) >= chunk_size)
+        keep_going &= table_full
+        ind += 1
+    end
+
+
+    # throw an error if too many tables are found
+    (ind > max_ind) && error("TABLE OVERFLOW: too many VAT Chunk tables in connection.")
+    ind = !chunk_in_tables ? ind : max(ind - 1, ind_base)
+    nm = get_vat_chunk_name(ind)
+
+    # here, the chunk is in the table but not full
+    df = flag_new_chunk
+    if chunk_in_tables
+        df = load_chunk ? sql_get_table(db, nm; query_keywords... ) : flag_no_chunk_attempt
+        isa(df, DataFrame) && sort!(df, [geodata.key_geo])
+    end
+
+    
+    # setup output
+    out = (
+        df,
+        dict_pid_to_chunk,
+        nm,
+        vec_pids_in_table,
+    )
+
+    return out
+end
+
+
+
+"""Initialize the DataFrame to concatenate to the current VAT Chunk.
+
+- `n_cols`: optional specification of known number of columns to build array for. 
+    Overrides other arguments
+"""
+function initialize_vat_chunk_concatanee(
+    df_chunk_cur::Union{DataFrame, Nothing};
+    chunk_size::Int64 = CHUNK_SIZE_VAT_DEFAULT,
+    fields_ignore_header::Union{Vector{String}, Vector{Symbol}, Nothing} = nothing,
+    m::Union{Int64, Nothing} = nothing,
+    n_cols::Union{Int64, Nothing} = nothing,
+)
+     
+    ##  INITIALIZATION
+
+    # get sizes; if n_cols is explicit, return
+    m = isa(m, Nothing) ? size(df_chunk_cur)[1] : max(m, 1)
+    if !isa(n_cols, Nothing)
+        array_out = string.(zeros(Int64, m, max(n_cols, 0)))
+        return array_out
+    end
+        
+
+    ##  OTHERWISE, INFER SIZE NEEDED
+        
+    fields_ignore_header = !isa(fields_ignore_header, Nothing) ? String.(fields_ignore_header) : []
+    vec_pids_in_table = [x for x in names(df) if !(x in fields_ignore_header)]
+
+    # verify size
+    (length(vec_pids_in_table) >= chunk_size) && return nothing
+
+    # otherwise, spawn array out
+    n_remaining = chunk_size - length(vec_pids_in_table)
+    array_out = string.(zeros(Int64, m, n_remaining))
+
+    return array_out
+end
+
+
+
 """
 Iterate over rows of an input data frame `df_design_inputs` to calcuate a graph
     and associated metrics.
@@ -2082,7 +2376,7 @@ iterate_design(
     append_tables::Bool = false,
     dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
     district_id_prepend::Symbol = :COI,
-    field_design_key::Symbol = :primary_id,
+    FIELD_DESIGN_KEY::Symbol = :primary_id,
     log_norm::Bool = true,
     metrics_return::Vector{Symbol} = nothing,
     n_iterations_leiden::Int64 = -1,
@@ -2096,8 +2390,8 @@ iterate_design(
 ###  Graph and Similarity Arguments
 
 - `df_design_inputs`: `DataFrame` containing group weights and parameter values
-    for each scenario associated with `field_design_key`
-    * **NOTE**: Must include field `field_design_key`
+    for each scenario associated with `FIELD_DESIGN_KEY`
+    * **NOTE**: Must include field `FIELD_DESIGN_KEY`
 - `df_similarity`: `DataFrame` containing fields used to calculate similarity
     between adjacent tiles
 - `graph`: `Graph` object containing vertices and edges
@@ -2132,7 +2426,7 @@ iterate_design(
 - `dict_return_types`: Dictionary mapping desired returns to their type.
     * Valid keys are:
         * `:VAT`: Vertex Assignment Table, or a table long by `:vertex_name` and
-            `:field_design_key` that includes the output assignments.
+            `:FIELD_DESIGN_KEY` that includes the output assignments.
         * `:Metric`: table of output metrics
     * Valid value types are:
         * `String`: If string, assumed to be a file path. Iteration approach
@@ -2173,7 +2467,7 @@ iterate_design(
             Leiden algorithm
 - `district_id_prepend`: prepended to each community index in the block
     assignment file
-- `field_design_key`: field used as a primary key for iteration scenarios
+- `FIELD_DESIGN_KEY`: field used as a primary key for iteration scenarios
 - `log_norm`: use log-normed lhs samples for setting weights? Increases variance
     of similarity fractions, with some fractions getting closer to 1, but 
     factor distributions are closer to exponential.
@@ -2204,17 +2498,20 @@ function iterate_design(
     fields_population::Vector{Symbol},
     dict_return_types::Dict{Symbol, Union{String, Nothing}};
     # keyword arguments
-    alpha::Float64 = 0.95,
-    append_tables::Bool = false,
+    alpha::Float64 = 0.99,
+    append_tables::Bool = true,
+    chunk_size_vat_default::Int64 = CHUNK_SIZE_VAT_DEFAULT,
     dict_fields_params::Dict{Symbol, Symbol} = Dict{Symbol, Symbol}(:beta => :beta, :gamma => :gamma),
     district_id_prepend::Symbol = :COI,
-    field_design_key::Symbol = :primary_id,
+    field_design_key::Symbol = FIELD_DESIGN_KEY,
     log_norm::Bool = true,
     metrics_return::Vector{Symbol} = nothing,
+    n_digits_display_district::Union{Int64, Nothing} = nothing,
     n_iterations_leiden::Int64 = -1,
     n_repetitions_leiden::Int64 = 100,
     subset_primary_keys::Union{Vector{Int64}, Nothing} = nothing,
-    table_name_design::String = db_table_name_design,
+    table_name_design::String = DB_TABLE_NAME_DESIGN,
+    write_design::Bool = true,
 )
 
     ##  INITIALIZATION
@@ -2239,7 +2536,7 @@ function iterate_design(
 
 
     ##  CHECK RETURN TYPES
-
+    
     rt_metric, fp_metric = get_metric_path_from_dict(dict_return_types, :Metric)
     rt_vat, fp_vat = get_metric_path_from_dict(dict_return_types, :VAT)
     all_return_types = [x for x in keys(dict_return_types) if x in [:Metric, :VAT]]
@@ -2268,40 +2565,111 @@ function iterate_design(
     dict_out_headers = Dict{Symbol, Union{Nothing, Vector{Symbol}}}(
         zip(all_return_types, [nothing for x in all_return_types])
     )
+    
     # initialize any db connections
     dict_dbs = Dict{Symbol, SQLite.DB}()
+    db_key_all = :ALL
     db_key_metric = nothing
     db_key_vat = nothing
     keys_write_design_to_sql = []
 
     if (rt_metric == :SQLite) & (rt_vat == :SQLite) & (fp_metric === fp_vat)
-        dict_dbs[:ALL] = SQLite.DB(fp_metric)
-        db_key_metric = :ALL
-        db_key_vat = :ALL
-        push!(keys_write_design_to_sql, :ALL)
+        db_key_metric = db_key_all
+        db_key_vat = db_key_all
+        dict_dbs[db_key_all] = SQLite.DB(fp_metric)
+
+        push!(keys_write_design_to_sql, db_key_all)
     else
         if rt_metric == :SQLite
-            dict_dbs[:Metric] = SQLite.DB(fp_metric)
             db_key_metric = :Metric
-            push!(keys_write_design_to_sql, :Metric)
+            dict_dbs[db_key_metric] = SQLite.DB(fp_metric)
+            push!(keys_write_design_to_sql, db_key_metric)
         end
 
         if rt_vat == :SQLite
-            dict_dbs[:VAT] = SQLite.DB(fp_vat)
             db_key_vat = :VAT
-            push!(keys_write_design_to_sql, :VAR)
+            dict_dbs[db_key_vat] = SQLite.DB(fp_vat) 
+            push!(keys_write_design_to_sql, db_key_vat)
         end
     end
 
 
-    ##  INITIALIZE DESIGN TABLE IN SQL
+    ##  INITIALIZE DESIGN TABLE IN SQL AND GET VAT CHUNK
 
-    for key in keys_write_design_to_sql
-        sql_create_or_append_table_from_df!(
-            get(dict_dbs, key, nothing),
-            df_design_inputs,
-            table_name_design
+    # write design if it doesn't exist
+    if write_design
+        for key in keys_write_design_to_sql
+            sql_create_or_append_table_from_df!(
+                get(dict_dbs, key, nothing),
+                df_design_inputs,
+                table_name_design,
+            )
+        end
+    end
+
+    # initialize some key variables for initializing the VAT chunks
+    #
+    array_vat_fill = nothing            # array storing VAT chunks
+    chunk_ind = nothing                 # chunk index
+    df_chunk_vat = nothing              # df storing chunk or a flag defining how to initialize
+    df_vat = nothing                    # initialize the current VAT df
+    dict_pid_to_chunk = nothing         # dictionary mapping the primary id to the chunk
+    i_avf = 1                           # index for iterating over array_vat_fill
+    init_df_chunk = false               # initialize a df_chunk?
+    n_fill = 0                          # number to fill to in current run
+    nm_chunk = nothing                  # name of the chunk table
+    vec_pids_in_vat_chunk = nothing     # vector of primary ids in the current chunk
+    vec_pids_in_vat_chunk_out = nothing # vector of primary ids (fields) for array_vat_fill
+
+    if :VAT in keys(dict_dbs)
+        @info "Retrieving VAT Chunk..."
+        (
+            df_chunk_vat,
+            dict_pid_to_chunk,
+            nm_chunk,
+            vec_pids_in_vat_chunk,
+        ) = get_vat_chunks(
+            get(dict_dbs, db_key_vat, nothing),
+            geodata;
+            chunk_size = chunk_size_vat_default,
+            fields_ignore_header = [geodata.key_geo],
+            load_chunk = true,
+        );
+        
+        # update some chunk info
+        chunk_ind = get_chunk_from_vat_chunk_name(nm_chunk, )
+        vec_pids_in_vat_chunk_out = string.(zeros(chunk_size_vat_default))
+
+        # set the string array to fill
+        array_vat_fill = initialize_vat_chunk_concatanee(
+            nothing;
+            chunk_size = chunk_size_vat_default,
+            m = graph.dims[1],
+            n_cols = chunk_size_vat_default,
         )
+
+        # initialize a new df? + number of columns to fill before starting new chunk
+        init_df_chunk = false
+
+        if !isa(df_chunk_vat, Symbol)
+
+            # update column indexing to start at
+            nms_extract = [x for x in names(df_chunk_vat) if !(x in [string(geodata.key_geo)])]
+            i_avf = length(nms_extract) + 1
+
+            array_vat_fill[:, 1:(i_avf - 1)] .= df_chunk_vat[:, nms_extract]
+            vec_pids_in_vat_chunk_out[1:(i_avf - 1)] .= nms_extract
+
+            # keep geo ids only
+            df_chunk_vat = df_chunk_vat[:, [geodata.key_geo]]
+        # else
+        #    init_df_chunk = (df_chunk_vat == FLAG_CHUNK_NEW)
+        end
+
+        n_fill_adj = isa(df_chunk_vat, Symbol) ? 0 : size(df_chunk_vat)[2] - 1
+        n_fill = chunk_size_vat_default - n_fill_adj
+
+        @info "Starting with VAT Chunk at table $(nm_chunk)"
     end
 
 
@@ -2313,6 +2681,7 @@ function iterate_design(
         dict_c_inputs[:adj],
         graph.vertices[:, graph.field_vertex_id]
     )
+
     #
     # initialize SharedArray outside of iterator and re-use to avoid cumulative increases in RAM usage
     #   see https://discourse.julialang.org/t/high-ram-usage/67091
@@ -2320,8 +2689,47 @@ function iterate_design(
     array_shared = SharedArray(range(0, graph.dims[1] - 1) .* Int64.(ones((graph.dims[1], n_repetitions_leiden))))
 
     for i in enumerate(df_iterate[:, field_design_key])
+
+        # first, check if chunk needs to be initialized
+        if init_df_chunk & isa(df_vat, DataFrame)
+            
+            build_chunk_vat_and_write!(
+                array_vat_fill,
+                chunk_ind,
+                min(i_avf, n_fill),
+                get(dict_dbs, db_key_vat, nothing),
+                dict_pid_to_chunk,
+                df_chunk_vat,
+                nm_chunk,
+                vec_pids_in_vat_chunk_out,
+            )   
+            
+            # update tracking 
+            fill!(array_vat_fill, "")                           # clear the contents after writing
+            fill!(vec_pids_in_vat_chunk_out, "")                # same with names
+            chunk_ind += 1                                      # update chunk
+            df_chunk_vat = copy(df_vat[:, [geodata.key_geo]])   # set to 
+            i_avf = 1
+            init_df_chunk = false
+            n_fill = chunk_size_vat_default                     # fill up to n - 1; the first one comes from the new df_vat
+            nm_chunk = get_vat_chunk_name(chunk_ind)            # update the chunk name
+        end
+
+        # get primary id and add to tracking
         i, p_id = i
         p_id = Int64(p_id)
+        p_id_string = string(p_id)
+
+
+        ##  VERIFY THAT THE PRIMARY ID HAS NOT ALREADY BEEN CALCULATED
+
+        if (p_id_string in keys(dict_pid_to_chunk))
+            @info "$(field_design_key) already in design. Skipping iteration..." 
+            continue
+        end
+        vec_pids_in_vat_chunk_out[i_avf] = p_id_string
+
+
 
         # iteration time information
         t_start_cur = time()
@@ -2344,38 +2752,50 @@ function iterate_design(
         beta = Float64(df_iterate[i, get(dict_fields_params, :beta, :beta)])
         gamma = Float64(df_iterate[i, get(dict_fields_params, :gamma, :gamma)])
 
-        if n_repetitions_leiden > 1
-            mem = igraph_leiden_multi_parallel(
-                graph,
-                gamma,
-                beta,
-                igraph_c_lib;
-                alpha = alpha,
-                array_shared = array_shared,
-                n_repetitions = n_repetitions_leiden,
-                tuple_vert_ind_info = (arr_vertex_inds_by_edge, dict_vert_ind_to_vert),
-                vec_weights = weights_cur
-            )
+        # init vector
+        mem = nothing
+        try
+            if n_repetitions_leiden > 1
+                mem = igraph_leiden_multi_parallel(
+                    graph,
+                    gamma,
+                    beta,
+                    igraph_c_lib;
+                    alpha = alpha,
+                    array_shared = array_shared,
+                    n_repetitions = n_repetitions_leiden,
+                    tuple_vert_ind_info = (arr_vertex_inds_by_edge, dict_vert_ind_to_vert),
+                    vec_weights = weights_cur
+                )
 
-        else
-            mem = igraph_leiden(
-                graph,
-                gamma,
-                beta,
-                igraph_c_lib;
-                vec_weights = weights_cur
-            )
+            else
+                mem = igraph_leiden(
+                    graph,
+                    gamma,
+                    beta,
+                    igraph_c_lib;
+                    vec_weights = weights_cur
+                )
+            end
+
+        catch e
+            @error "Unable to complete $(field_design_key) = $(p_id): $(e).\nContinuing..."
+            continue
         end
 
 
-        # build the baf table, then setup output
+        # build the VAT, then setup output--it is always sorted, so should be OK
         df_vat = build_vertex_assignment_table(
             graph,
             mem,
             geodata,
             df_geo_level_crosswalk,
-            district_id_prepend
+            district_id_prepend;
+            field_district = FIELD_DISTRICT,
+            n_digits_display_district = n_digits_display_district,
+            sort_by_key_geo = true,             # needed for array use, so that everything is in correct order
         )
+
         # generate metrics
         df_metrics = get_target_overlay_metrics(
             df_vat,
@@ -2403,24 +2823,41 @@ function iterate_design(
             db_pass = get(dict_dbs, db_key_metric, nothing),
             dict_pass = dict_out,
             dict_pass_headers = dict_out_headers,
-            key_dict_pass = :Metric
+            key_dict_pass = :Metric,
         )
-        # update outputs - VAT
-        write_iterative_output!(
-            df_vat,
-            rt_vat,
-            fp_vat,
-            i,
-            n_iter;
-            db_pass = get(dict_dbs, db_key_vat, nothing),
-            dict_pass = dict_out,
-            dict_pass_headers = dict_out_headers,
-            key_dict_pass = :VAT
-        )
+
+
+        ##  VAT CHUNK UPDATES
+
+        !isa(df_chunk_vat, DataFrame) && (df_chunk_vat = copy(df_vat[:, [geodata.key_geo]]));
+        array_vat_fill[:, i_avf] = df_vat[:, FIELD_DISTRICT]
+        i_avf += 1
+
+        # initialize the chunk on the next iteration?
+        (i_avf > n_fill) && (init_df_chunk = true)
+
 
         @info("Design key $(p_id) complete.")
         flush(stdout)
     end
+
+
+    ##  IF THE ARRAY ISN'T EMPTY, WE NEED TO BUILD AND WRITE BEFORE ENDING
+
+    if (array_vat_fill[1, 1] != "") & isa(df_chunk_vat, DataFrame)
+        build_chunk_vat_and_write!(
+            array_vat_fill,
+            chunk_ind,
+            min(i_avf - 1, n_fill),
+            get(dict_dbs, db_key_vat, nothing),
+            dict_pid_to_chunk,
+            df_chunk_vat,
+            nm_chunk,
+            vec_pids_in_vat_chunk_out,
+        )   
+    end
+
+
 
     for key in keys(dict_dbs)
         SQLite.DBInterface.close!(dict_dbs[key])
@@ -2434,6 +2871,47 @@ function iterate_design(
     return dict_out
 end
 
+
+"""Build the VAT Chunk DF and write it. Updates dict_pid_to_chunk in place
+"""
+function build_chunk_vat_and_write!(
+    array_vat_fill::Union{Array, Nothing},
+    chunk_id::Union{Int64, Nothing},
+    col_max::Union{Int64, Nothing},
+    connection::Union{SQLite.DB, Nothing},
+    dict_pid_to_chunk::Union{Dict, Nothing},
+    df_chunk_vat::Union{DataFrame, Nothing},
+    table_name::Union{String, Nothing},
+    vec_pids_in_vat_chunk_out::Union{Vector, Nothing},
+)   
+    # skip if not dataframe is defined
+    isa(df_chunk_vat, Nothing) && return 1
+    
+    ##  BUILD WRITE DF AND UPDATE DICT
+
+    # write df
+    df_write = DataFrame(
+        array_vat_fill[:, 1:col_max],
+        vec_pids_in_vat_chunk_out[1:col_max]
+    )
+
+    df_write = hcat(df_chunk_vat, df_write)
+
+    # update dict_pid_to_chunk map
+    merge!(
+        dict_pid_to_chunk,
+        Dict{String, Int64}(
+            (x, chunk_id)
+            for x in vec_pids_in_vat_chunk_out[1:col_max]
+        )
+    )
+
+    # check if table name is in;
+    SQLite.drop!(connection, table_name; ifexists = true, )
+    SQLite.load!(df_write, connection, table_name, )
+
+    return 0
+end
 
 
 """

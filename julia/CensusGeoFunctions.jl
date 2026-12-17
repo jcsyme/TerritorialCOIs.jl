@@ -107,7 +107,7 @@ struct CensusStateGeoDataset
     filename_pl94_base::String
     filename_pl94_field_index::String
     filename_pl94_geo::String
-    filename_tigerline_baseget_tl_centroids::String
+    filename_tigerline_base::String
     get_acs5_headers::Function
     get_fips_component::Function
     get_geo_crosswalk::Function
@@ -1150,24 +1150,8 @@ struct CensusStateGeoDataset
         #    FUNCTIONS -- SHAPEFILE    #
         ################################
 
-        ##  expand to use geodata as input
-        function get_tl_centroids(
-            dir_shp::String;
-            rename_to_geodata_key::Bool = true,
-            field_geo_key::Symbol = key_geo_by_year
-        )
-            # read the table, then calculate centroids
-            table_shp = read_tl_shapefile(dir_shp; rename_to_geodata_key = rename_to_geodata_key)
-            df_out = get_shp_centroids(table_shp, key_geo_by_year)
-
-            # rename key if specified
-            rename_to_geodata_key ? rename!(df_out, Dict(field_geo_key => key_geo)) : nothing
-
-            return df_out
-        end
-
-
-        ##  read the shapefile associated with the
+        ##  read the shapefile associated with the dataset
+        #       -- must be defined before get_tl_centroids
         function read_tl_shapefile(
             dir_shp::String;
             return_path_only::Bool = false,
@@ -1188,6 +1172,26 @@ struct CensusStateGeoDataset
             return table_shp
         end
 
+
+
+        ##  expand to use geodata as input
+        function get_tl_centroids(
+            dir_shp::String;
+            rename_to_geodata_key::Bool = true,
+            field_geo_key::Symbol = key_geo_by_year
+        )
+            # read the table, then calculate centroids
+            table_shp = read_tl_shapefile(dir_shp; )
+            df_out = get_shp_centroids(table_shp, key_geo_by_year)
+
+            # rename key if specified
+            rename_to_geodata_key ? rename!(df_out, Dict(field_geo_key => key_geo)) : nothing
+
+            return df_out
+        end
+
+
+        
 
 
         return new(
