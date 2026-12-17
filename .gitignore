@@ -1,4 +1,6 @@
 ./.ipynb_checkpoints/*
+julia/.ipynb_checkpoints/
+./julia/.ipynb_checkpoints/
 
 .DS_Store
 */.DS_Store
