@@ -1,0 +1,167 @@
+{
+  "bias": {
+    "bestS": 7,
+    "bestSf": 0.4667,
+    "estS": 5.0618,
+    "estSf": 0.3375,
+    "deviation": 0.1292,
+    "tOf": -0.0067,
+    "fptpS": 4,
+    "bS50": 0.0071,
+    "bV50": 0.0028,
+    "decl": 11.6862,
+    "gSym": 0.0226,
+    "gamma": -0.0089,
+    "eG": 0.0494,
+    "bSV": 0.0116,
+    "prop": 0.106,
+    "mMs": -0.0099,
+    "mMd": -0.0031,
+    "lO": -0.0206,
+    "score": 64
+  },
+  "responsiveness": {
+    "cSimple": 5,
+    "cD": 4.1652,
+    "cDf": 0.2777,
+    "bigR": 2.8735,
+    "littleR": 3.0303,
+    "mIR": 0.13,
+    "rD": 4.1652,
+    "rDf": 0.2777,
+    "score": 37
+  },
+  "minority": {
+    "pivotByDemographic": {
+      "minority": {
+        "pct35_40": 1,
+        "pct40_45": 0,
+        "pct45_50": 0,
+        "pct50_55": 1,
+        "pct55_60": 0,
+        "pct60Plus": 0,
+        "vapPct": 0.182338,
+        "propSeats": 3
+      },
+      "black": {
+        "pct35_40": 0,
+        "pct40_45": 1,
+        "pct45_50": 0,
+        "pct50_55": 0,
+        "pct55_60": 0,
+        "pct60Plus": 0,
+        "vapPct": 0.126783,
+        "propSeats": 2
+      },
+      "hispanic": {
+        "pct35_40": 0,
+        "pct40_45": 0,
+        "pct45_50": 0,
+        "pct50_55": 0,
+        "pct55_60": 0,
+        "pct60Plus": 0,
+        "vapPct": 0.029318,
+        "propSeats": 0
+      },
+      "pacific": {
+        "pct35_40": 0,
+        "pct40_45": 0,
+        "pct45_50": 0,
+        "pct50_55": 0,
+        "pct55_60": 0,
+        "pct60Plus": 0,
+        "vapPct": 0.000272,
+        "propSeats": 0
+      },
+      "asian": {
+        "pct35_40": 0,
+        "pct40_45": 0,
+        "pct45_50": 0,
+        "pct50_55": 0,
+        "pct55_60": 0,
+        "pct60Plus": 0,
+        "vapPct": 0.018612,
+        "propSeats": 0
+      },
+      "native": {
+        "pct35_40": 0,
+        "pct40_45": 0,
+        "pct45_50": 0,
+        "pct50_55": 0,
+        "pct55_60": 0,
+        "pct60Plus": 0,
+        "vapPct": 0.007238,
+        "propSeats": 0
+      }
+    },
+    "opportunityDistricts": 0.9895,
+    "proportionalOpportunities": 2,
+    "coalitionDistricts": 1.8246,
+    "proportionalCoalitions": 3,
+    "score": 55
+  },
+  "compactness": {
+    "score": 54,
+    "reock": {
+      "raw": 0.397,
+      "normalized": 59
+    },
+    "polsby": {
+      "raw": 0.2926,
+      "normalized": 48
+    }
+  },
+  "splitting": {
+    "score": 52,
+    "county": {
+      "raw": 1.1711,
+      "normalized": 59
+    },
+    "district": {
+      "raw": 1.4189,
+      "normalized": 45
+    },
+    "details": {
+      "unexpectedAffected": 0.2111,
+      "nSplits": 15,
+      "countiesSplitUnexpectedly": [
+        "Clark",
+        "Crawford",
+        "Fairfield",
+        "Geauga",
+        "Mahoning",
+        "Monroe",
+        "Portage",
+        "Stark",
+        "Warren",
+        "Wayne",
+        "Wood"
+      ],
+      "nTooBigCounties": 3,
+      "tooBigName": [
+        "Cuyahoga",
+        "Franklin",
+        "Hamilton"
+      ],
+      "nCountiesSplit": 14,
+      "nSingleCountyDistricts": 2,
+      "singleCountyDistrictMax": 3,
+      "countiesWithSplits": [
+        "Clark (1)",
+        "Crawford (1)",
+        "Cuyahoga (1)",
+        "Fairfield (1)",
+        "Franklin (1)",
+        "Geauga (1)",
+        "Hamilton (1)",
+        "Mahoning (1)",
+        "Monroe (1)",
+        "Portage (1)",
+        "Stark (1)",
+        "Warren (2)",
+        "Wayne (1)",
+        "Wood (1)"
+      ]
+    }
+  }
+}

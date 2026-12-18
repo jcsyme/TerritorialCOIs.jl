@@ -1,0 +1,15 @@
+DESCRIP
+#######
+
+PARAMS
+------
+beta:		0.01
+gamma:		0.0001
+n_reps:		500
+n_runs:		5
+
+GROUPINGS
+---------
+eth:	equal weighting on race and ethnicity alone
+rac:	equal weighting on race alone
+ind:	equal weight on industry, education, and income
